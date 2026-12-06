@@ -1,0 +1,118 @@
+{
+  "manifest": {
+    "label": "Versefolio Milestone 0.1A demo fixture corpus",
+    "warning": "NOT a complete Bible. For development and acceptance testing only.",
+    "editions": [
+      {
+        "id": "BSB",
+        "label": "Berean Standard Bible (demo subset)",
+        "language": "en",
+        "versification": "osis",
+        "license": "Public domain; verify full corpus import in milestone 0.1B",
+        "source_url": "https://berean.bible/terms.htm"
+      },
+      {
+        "id": "LSG1910",
+        "label": "Louis Segond 1910 (demo subset)",
+        "language": "fr",
+        "versification": "osis",
+        "license": "Public domain text; verify tagging rights separately",
+        "source_url": "https://ebible.org/Scriptures/details.php?id=fraLSG"
+      }
+    ],
+    "sha256_placeholder": "computed-at-import"
+  },
+  "books": [
+    { "osis_id": "Gen", "name_en": "Genesis", "name_fr": "Genèse", "testament": "OT", "order_index": 1 },
+    { "osis_id": "John", "name_en": "John", "name_fr": "Jean", "testament": "NT", "order_index": 43 },
+    { "osis_id": "Ps", "name_en": "Psalms", "name_fr": "Psaumes", "testament": "OT", "order_index": 19 }
+  ],
+  "aliases": [
+    { "alias": "genesis", "osis_id": "Gen", "language": "en" },
+    { "alias": "gen", "osis_id": "Gen", "language": "en" },
+    { "alias": "gn", "osis_id": "Gen", "language": "fr" },
+    { "alias": "genèse", "osis_id": "Gen", "language": "fr" },
+    { "alias": "john", "osis_id": "John", "language": "en" },
+    { "alias": "jn", "osis_id": "John", "language": "en" },
+    { "alias": "jean", "osis_id": "John", "language": "fr" },
+    { "alias": "psalms", "osis_id": "Ps", "language": "en" },
+    { "alias": "psalm", "osis_id": "Ps", "language": "en" },
+    { "alias": "ps", "osis_id": "Ps", "language": "en" },
+    { "alias": "psaumes", "osis_id": "Ps", "language": "fr" },
+    { "alias": "psaume", "osis_id": "Ps", "language": "fr" }
+  ],
+  "verses": [
+    {
+      "edition_id": "BSB",
+      "osis_id": "Gen",
+      "chapter": 1,
+      "verse": 1,
+      "display_text": "In the beginning God created the heavens and the earth.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "BSB",
+      "osis_id": "Gen",
+      "chapter": 1,
+      "verse": 2,
+      "display_text": "Now the earth was formless and void, and darkness was over the surface of the deep. And the Spirit of God was hovering over the surface of the waters.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "BSB",
+      "osis_id": "Gen",
+      "chapter": 1,
+      "verse": 3,
+      "display_text": "And God said, “Let there be light,” and there was light.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "LSG1910",
+      "osis_id": "Gen",
+      "chapter": 1,
+      "verse": 1,
+      "display_text": "Au commencement, Dieu créa les cieux et la terre.",
+      "attribution": "Louis Segond 1910 public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "BSB",
+      "osis_id": "John",
+      "chapter": 3,
+      "verse": 16,
+      "display_text": "For God so loved the world that He gave His one and only Son, that everyone who believes in Him shall not perish but have eternal life.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "BSB",
+      "osis_id": "John",
+      "chapter": 3,
+      "verse": 17,
+      "display_text": "For God did not send His Son into the world to condemn the world, but to save the world through Him.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "LSG1910",
+      "osis_id": "John",
+      "chapter": 3,
+      "verse": 16,
+      "display_text": "Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu'il ait la vie éternelle.",
+      "attribution": "Louis Segond 1910 public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "BSB",
+      "osis_id": "Ps",
+      "chapter": 23,
+      "verse": 1,
+      "display_text": "The LORD is my shepherd; I shall not want.",
+      "attribution": "BSB public-domain text; demo fixture row"
+    },
+    {
+      "edition_id": "LSG1910",
+      "osis_id": "Ps",
+      "chapter": 23,
+      "verse": 1,
+      "display_text": "L'Éternel est mon berger: je ne manquerai de rien.",
+      "attribution": "Louis Segond 1910 public-domain text; demo fixture row"
+    }
+  ]
+}

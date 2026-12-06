@@ -1,0 +1,89 @@
+export type ThemeMode = "system" | "light" | "dark";
+
+export type NavSection = "search" | "bible" | "spaces" | "tags";
+
+export interface VerseRef {
+  edition_id: string;
+  osis_id: string;
+  chapter: number;
+  verse: number;
+}
+
+export interface VerseDetail extends VerseRef {
+  book_name: string;
+  display_text: string;
+}
+
+export interface SearchHit extends VerseDetail {
+  match_mode: string;
+  rank: number;
+}
+
+export interface EditionInfo {
+  id: string;
+  label: string;
+  language: string;
+  versification: string;
+  license: string;
+}
+
+export interface BookInfo {
+  osis_id: string;
+  name_en: string;
+  name_fr: string;
+  testament: string;
+}
+
+export interface SpaceSummary {
+  id: string;
+  name: string;
+  note: string | null;
+  item_count: number;
+  updated_at: string;
+}
+
+export interface SpaceItemVerse extends VerseDetail {}
+
+export interface SpaceItemDetail {
+  id: string;
+  space_id: string;
+  sort_order: number;
+  edition_id: string;
+  note: string | null;
+  verses: SpaceItemVerse[];
+  tags: string[];
+}
+
+export interface TagInfo {
+  id: string;
+  name: string;
+}
+
+export interface AppInitStatus {
+  scripture_path: string;
+  workspace_path: string;
+  fts5_available: boolean;
+  corpus_label: string;
+  is_demo_fixture: boolean;
+  default_edition_id: string;
+}
+
+export function verseKey(ref: VerseRef): string {
+  return `${ref.edition_id}:${ref.osis_id}:${ref.chapter}:${ref.verse}`;
+}
+
+export function parseVerseKey(key: string): VerseRef | null {
+  const parts = key.split(":");
+  if (parts.length !== 4) return null;
+  const chapter = Number(parts[2]);
+  const verse = Number(parts[3]);
+  if (!Number.isFinite(chapter) || !Number.isFinite(verse)) return null;
+  return {
+    edition_id: parts[0],
+    osis_id: parts[1],
+    chapter,
+    verse,
+  };
+}
+
+export const DND_MIME = "application/vnd.versefolio.verse-refs+json";

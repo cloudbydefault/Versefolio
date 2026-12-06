@@ -1,0 +1,535 @@
+use crate::db::scripture::verse_display;
+use crate::error::{AppError, AppResult};
+use crate::models::{
+    SpaceItemDetail, SpaceItemVerse, SpaceSummary, TagInfo, VerseRef,
+};
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 1;
+
+pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS schema_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS spaces (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS space_items (
+            id TEXT PRIMARY KEY,
+            space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+            sort_order INTEGER NOT NULL,
+            edition_id TEXT NOT NULL,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            capture_key TEXT NOT NULL,
+            UNIQUE (space_id, capture_key)
+        );
+        CREATE TABLE IF NOT EXISTS space_item_verses (
+            id INTEGER PRIMARY KEY,
+            space_item_id TEXT NOT NULL REFERENCES space_items(id) ON DELETE CASCADE,
+            sort_order INTEGER NOT NULL,
+            edition_id TEXT NOT NULL,
+            osis_id TEXT NOT NULL,
+            chapter INTEGER NOT NULL,
+            verse INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS tags (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE
+        );
+        CREATE TABLE IF NOT EXISTS space_tags (
+            space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+            tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (space_id, tag_id)
+        );
+        CREATE TABLE IF NOT EXISTS space_item_tags (
+            space_item_id TEXT NOT NULL REFERENCES space_items(id) ON DELETE CASCADE,
+            tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (space_item_id, tag_id)
+        );
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        INSERT OR IGNORE INTO schema_meta (key, value) VALUES ('workspace_schema_version', '1');
+        ",
+    )?;
+    Ok(())
+}
+
+fn new_id(prefix: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    Utc::now().timestamp_nanos_opt().unwrap_or(0).hash(&mut hasher);
+    format!("{prefix}-{:x}", hasher.finish())
+}
+
+fn capture_key(refs: &[VerseRef]) -> String {
+    let mut parts: Vec<String> = refs
+        .iter()
+        .map(|r| format!("{}:{}:{}:{}", r.edition_id, r.osis_id, r.chapter, r.verse))
+        .collect();
+    parts.sort();
+    parts.join("|")
+}
+
+pub fn list_spaces(conn: &Connection) -> AppResult<Vec<SpaceSummary>> {
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.name, s.note, s.updated_at,
+                (SELECT COUNT(*) FROM space_items si WHERE si.space_id = s.id) AS item_count
+         FROM spaces s
+         ORDER BY s.updated_at DESC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(SpaceSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            note: row.get(2)?,
+            updated_at: row.get(3)?,
+            item_count: row.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn create_space(conn: &Connection, name: &str, note: Option<&str>) -> AppResult<SpaceSummary> {
+    let id = new_id("sp");
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO spaces (id, name, note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, name, note, now, now],
+    )?;
+    Ok(SpaceSummary {
+        id,
+        name: name.to_string(),
+        note: note.map(str::to_string),
+        updated_at: now,
+        item_count: 0,
+    })
+}
+
+pub fn update_space(
+    conn: &Connection,
+    space_id: &str,
+    name: Option<&str>,
+    note: Option<Option<&str>>,
+) -> AppResult<()> {
+    let now = Utc::now().to_rfc3339();
+    if let Some(n) = name {
+        conn.execute(
+            "UPDATE spaces SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![n, now, space_id],
+        )?;
+    }
+    if let Some(note_val) = note {
+        conn.execute(
+            "UPDATE spaces SET note = ?1, updated_at = ?2 WHERE id = ?3",
+            params![note_val, now, space_id],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn delete_space(conn: &Connection, space_id: &str) -> AppResult<()> {
+    conn.execute("DELETE FROM spaces WHERE id = ?1", params![space_id])?;
+    Ok(())
+}
+
+fn load_item_verses(
+    scripture: &Connection,
+    workspace: &Connection,
+    item_id: &str,
+) -> AppResult<Vec<SpaceItemVerse>> {
+    let mut stmt = workspace.prepare(
+        "SELECT edition_id, osis_id, chapter, verse
+         FROM space_item_verses
+         WHERE space_item_id = ?1
+         ORDER BY sort_order",
+    )?;
+    let rows = stmt.query_map(params![item_id], |row| {
+        let edition_id: String = row.get(0)?;
+        let osis_id: String = row.get(1)?;
+        let chapter: u32 = row.get(2)?;
+        let verse: u32 = row.get(3)?;
+        let display_text = verse_display(scripture, &edition_id, &osis_id, chapter, verse)
+            .unwrap_or_else(|_| "[verse unavailable in fixture]".into());
+        let book_name = scripture
+            .query_row(
+                "SELECT name_en FROM books WHERE osis_id = ?1",
+                params![osis_id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap_or(osis_id.clone());
+        Ok(SpaceItemVerse {
+            edition_id,
+            osis_id,
+            book_name,
+            chapter,
+            verse,
+            display_text,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn load_item_tags(conn: &Connection, item_id: &str) -> AppResult<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT t.name FROM tags t
+         JOIN space_item_tags sit ON sit.tag_id = t.id
+         WHERE sit.space_item_id = ?1
+         ORDER BY t.name",
+    )?;
+    let rows = stmt.query_map(params![item_id], |row| row.get(0))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn list_space_items(
+    scripture: &Connection,
+    workspace: &Connection,
+    space_id: &str,
+) -> AppResult<Vec<SpaceItemDetail>> {
+    let mut stmt = workspace.prepare(
+        "SELECT id, space_id, sort_order, edition_id, note
+         FROM space_items
+         WHERE space_id = ?1
+         ORDER BY sort_order",
+    )?;
+    let rows = stmt.query_map(params![space_id], |row| {
+        let id: String = row.get(0)?;
+        Ok((
+            id,
+            SpaceItemDetail {
+                id: String::new(),
+                space_id: row.get(1)?,
+                sort_order: row.get(2)?,
+                edition_id: row.get(3)?,
+                note: row.get(4)?,
+                verses: vec![],
+                tags: vec![],
+            },
+        ))
+    })?;
+    let mut items = Vec::new();
+    for row in rows {
+        let (id, mut detail) = row?;
+        detail.id = id.clone();
+        detail.verses = load_item_verses(scripture, workspace, &id)?;
+        detail.tags = load_item_tags(workspace, &id)?;
+        items.push(detail);
+    }
+    Ok(items)
+}
+
+pub fn add_space_item(
+    scripture: &Connection,
+    workspace: &Connection,
+    space_id: &str,
+    refs: &[VerseRef],
+    note: Option<&str>,
+) -> AppResult<SpaceItemDetail> {
+    if refs.is_empty() {
+        return Err(AppError::msg("No verses selected"));
+    }
+    let edition_id = refs[0].edition_id.clone();
+    if refs.iter().any(|r| r.edition_id != edition_id) {
+        return Err(AppError::msg(
+            "All verses in a capture must share the same edition",
+        ));
+    }
+    let key = capture_key(refs);
+    let item_id = new_id("si");
+    let now = Utc::now().to_rfc3339();
+    let max_order: i32 = workspace.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) FROM space_items WHERE space_id = ?1",
+        params![space_id],
+        |row| row.get(0),
+    )?;
+    let sort_order = max_order + 1;
+
+    let tx = workspace.unchecked_transaction()?;
+    if tx
+        .query_row(
+            "SELECT COUNT(*) FROM space_items WHERE space_id = ?1 AND capture_key = ?2",
+            params![space_id, key],
+            |row| row.get::<_, i64>(0),
+        )?
+        > 0
+    {
+        return Err(AppError::msg(
+            "This passage is already captured in this Space",
+        ));
+    }
+    tx.execute(
+        "INSERT INTO space_items (id, space_id, sort_order, edition_id, note, created_at, capture_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![item_id, space_id, sort_order, edition_id, note, now, key],
+    )?;
+    for (idx, r) in refs.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO space_item_verses (space_item_id, sort_order, edition_id, osis_id, chapter, verse)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                item_id,
+                idx as i32,
+                r.edition_id,
+                r.osis_id,
+                r.chapter,
+                r.verse
+            ],
+        )?;
+    }
+    tx.execute(
+        "UPDATE spaces SET updated_at = ?1 WHERE id = ?2",
+        params![now, space_id],
+    )?;
+    tx.commit()?;
+
+    let mut detail = SpaceItemDetail {
+        id: item_id.clone(),
+        space_id: space_id.to_string(),
+        sort_order,
+        edition_id,
+        note: note.map(str::to_string),
+        verses: load_item_verses(scripture, workspace, &item_id)?,
+        tags: vec![],
+    };
+    Ok(detail)
+}
+
+pub fn update_space_item_note(
+    conn: &Connection,
+    item_id: &str,
+    note: Option<&str>,
+) -> AppResult<()> {
+    conn.execute(
+        "UPDATE space_items SET note = ?1 WHERE id = ?2",
+        params![note, item_id],
+    )?;
+    Ok(())
+}
+
+pub fn remove_space_item(
+    scripture: &Connection,
+    workspace: &Connection,
+    item_id: &str,
+) -> AppResult<SpaceItemDetail> {
+    let detail = workspace.query_row(
+        "SELECT id, space_id, sort_order, edition_id, note FROM space_items WHERE id = ?1",
+        params![item_id],
+        |row| {
+            Ok(SpaceItemDetail {
+                id: row.get(0)?,
+                space_id: row.get(1)?,
+                sort_order: row.get(2)?,
+                edition_id: row.get(3)?,
+                note: row.get(4)?,
+                verses: vec![],
+                tags: vec![],
+            })
+        },
+    )?;
+    let mut full = detail;
+    full.verses = load_item_verses(scripture, workspace, &full.id)?;
+    full.tags = load_item_tags(workspace, &full.id)?;
+    workspace.execute("DELETE FROM space_items WHERE id = ?1", params![item_id])?;
+    Ok(full)
+}
+
+pub fn restore_space_item(
+    scripture: &Connection,
+    workspace: &Connection,
+    item: &SpaceItemDetail,
+) -> AppResult<()> {
+    let now = Utc::now().to_rfc3339();
+    let refs: Vec<VerseRef> = item
+        .verses
+        .iter()
+        .map(|v| VerseRef {
+            edition_id: v.edition_id.clone(),
+            osis_id: v.osis_id.clone(),
+            chapter: v.chapter,
+            verse: v.verse,
+        })
+        .collect();
+    let key = capture_key(&refs);
+    let tx = workspace.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO space_items (id, space_id, sort_order, edition_id, note, created_at, capture_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            item.id,
+            item.space_id,
+            item.sort_order,
+            item.edition_id,
+            item.note,
+            now,
+            key
+        ],
+    )?;
+    for (idx, v) in item.verses.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO space_item_verses (space_item_id, sort_order, edition_id, osis_id, chapter, verse)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                item.id,
+                idx as i32,
+                v.edition_id,
+                v.osis_id,
+                v.chapter,
+                v.verse
+            ],
+        )?;
+    }
+    for tag in &item.tags {
+        let tag_id = ensure_tag(&tx, tag)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO space_item_tags (space_item_id, tag_id) VALUES (?1, ?2)",
+            params![item.id, tag_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn list_tags(conn: &Connection) -> AppResult<Vec<TagInfo>> {
+    let mut stmt = conn.prepare("SELECT id, name FROM tags ORDER BY name")?;
+    let rows = stmt.query_map([], |row| {
+        Ok(TagInfo {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn ensure_tag(conn: &Connection, name: &str) -> AppResult<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::msg("Tag name cannot be empty"));
+    }
+    if let Ok(id) = conn.query_row(
+        "SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE",
+        params![trimmed],
+        |row| row.get::<_, String>(0),
+    ) {
+        return Ok(id);
+    }
+    let id = new_id("tag");
+    conn.execute(
+        "INSERT INTO tags (id, name) VALUES (?1, ?2)",
+        params![id, trimmed],
+    )?;
+    Ok(id)
+}
+
+pub fn set_space_tags(conn: &Connection, space_id: &str, tags: &[String]) -> AppResult<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM space_tags WHERE space_id = ?1",
+        params![space_id],
+    )?;
+    for t in tags {
+        let tag_id = ensure_tag(&tx, t)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO space_tags (space_id, tag_id) VALUES (?1, ?2)",
+            params![space_id, tag_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn set_item_tags(conn: &Connection, item_id: &str, tags: &[String]) -> AppResult<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM space_item_tags WHERE space_item_id = ?1",
+        params![item_id],
+    )?;
+    for t in tags {
+        let tag_id = ensure_tag(&tx, t)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO space_item_tags (space_item_id, tag_id) VALUES (?1, ?2)",
+            params![item_id, tag_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn get_setting(conn: &Connection, key: &str) -> AppResult<Option<String>> {
+    let value: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .ok();
+    Ok(value)
+}
+
+pub fn set_setting(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::scripture::{migrate_scripture, seed_demo_corpus};
+
+    #[test]
+    fn capture_persists_and_undo_restores() {
+        let scripture = Connection::open_in_memory().unwrap();
+        migrate_scripture(&scripture).unwrap();
+        seed_demo_corpus(&scripture).unwrap();
+        let workspace = Connection::open_in_memory().unwrap();
+        migrate_workspace(&workspace).unwrap();
+        let space = create_space(&workspace, "Research", None).unwrap();
+        let refs = vec![
+            VerseRef {
+                edition_id: "BSB".into(),
+                osis_id: "John".into(),
+                chapter: 3,
+                verse: 16,
+            },
+            VerseRef {
+                edition_id: "BSB".into(),
+                osis_id: "John".into(),
+                chapter: 3,
+                verse: 17,
+            },
+        ];
+        let item = add_space_item(&scripture, &workspace, &space.id, &refs, None).unwrap();
+        set_item_tags(&workspace, &item.id, &["grace".into(), "love".into()]).unwrap();
+        let removed = remove_space_item(&scripture, &workspace, &item.id).unwrap();
+        assert!(list_space_items(&scripture, &workspace, &space.id).unwrap().is_empty());
+        restore_space_item(&scripture, &workspace, &removed).unwrap();
+        assert_eq!(
+            list_space_items(&scripture, &workspace, &space.id).unwrap().len(),
+            1
+        );
+    }
+}
+
+pub fn space_tags(conn: &Connection, space_id: &str) -> AppResult<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT t.name FROM tags t
+         JOIN space_tags st ON st.tag_id = t.id
+         WHERE st.space_id = ?1 ORDER BY t.name",
+    )?;
+    let rows = stmt.query_map(params![space_id], |row| row.get(0))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}

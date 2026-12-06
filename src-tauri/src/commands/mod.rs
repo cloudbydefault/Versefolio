@@ -1,0 +1,204 @@
+use crate::db::scripture::{get_chapter, list_books, list_editions, search_text};
+use crate::db::workspace::{
+    add_space_item, create_space, delete_space, list_space_items, list_spaces, list_tags,
+    remove_space_item, restore_space_item, set_item_tags, set_space_tags, space_tags,
+    update_space, update_space_item_note, get_setting, set_setting,
+};
+use crate::models::{
+    AppInitStatus, BookInfo, EditionInfo, SearchHit, SpaceItemDetail, SpaceSummary, TagInfo,
+    VerseDetail, VerseRef,
+};
+use crate::state::AppState;
+use tauri::State;
+
+#[tauri::command]
+pub fn get_init_status(state: State<'_, AppState>) -> Result<AppInitStatus, String> {
+    state.init_status().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_editions(state: State<'_, AppState>) -> Result<Vec<EditionInfo>, String> {
+    let conn = state.scripture.lock().unwrap();
+    list_editions(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_books(state: State<'_, AppState>) -> Result<Vec<BookInfo>, String> {
+    let conn = state.scripture.lock().unwrap();
+    list_books(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn read_chapter(
+    edition_id: String,
+    osis_id: String,
+    chapter: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<VerseDetail>, String> {
+    let conn = state.scripture.lock().unwrap();
+    get_chapter(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn search_verses(
+    query: String,
+    edition_id: Option<String>,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchHit>, String> {
+    let conn = state.scripture.lock().unwrap();
+    search_text(
+        &conn,
+        &query,
+        edition_id.as_deref(),
+        limit.unwrap_or(50),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_list(state: State<'_, AppState>) -> Result<Vec<SpaceSummary>, String> {
+    let conn = state.workspace.lock().unwrap();
+    list_spaces(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_create(
+    name: String,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<SpaceSummary, String> {
+    let conn = state.workspace.lock().unwrap();
+    create_space(&conn, &name, note.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_update(
+    space_id: String,
+    name: Option<String>,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    if let Some(n) = name.as_deref() {
+        update_space(&conn, &space_id, Some(n), None).map_err(|e| e.to_string())?;
+    }
+    if let Some(n) = note {
+        update_space(&conn, &space_id, None, Some(Some(n.as_str())))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn spaces_delete(space_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    delete_space(&conn, &space_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_items(
+    space_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<SpaceItemDetail>, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    list_space_items(&scripture, &workspace, &space_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_add_item(
+    space_id: String,
+    verses: Vec<VerseRef>,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<SpaceItemDetail, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    add_space_item(
+        &scripture,
+        &workspace,
+        &space_id,
+        &verses,
+        note.as_deref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_update_item_note(
+    item_id: String,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    update_space_item_note(&conn, &item_id, note.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_remove_item(
+    item_id: String,
+    state: State<'_, AppState>,
+) -> Result<SpaceItemDetail, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    remove_space_item(&scripture, &workspace, &item_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_restore_item(
+    item: SpaceItemDetail,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    restore_space_item(&scripture, &workspace, &item).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn tags_list(state: State<'_, AppState>) -> Result<Vec<TagInfo>, String> {
+    let conn = state.workspace.lock().unwrap();
+    list_tags(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_set_tags(
+    space_id: String,
+    tags: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    set_space_tags(&conn, &space_id, &tags).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn item_set_tags(
+    item_id: String,
+    tags: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    set_item_tags(&conn, &item_id, &tags).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_get_tags(space_id: String, state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let conn = state.workspace.lock().unwrap();
+    space_tags(&conn, &space_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn settings_get(key: String, state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let conn = state.workspace.lock().unwrap();
+    get_setting(&conn, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn settings_set(
+    key: String,
+    value: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let conn = state.workspace.lock().unwrap();
+    set_setting(&conn, &key, &value).map_err(|e| e.to_string())
+}

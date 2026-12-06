@@ -1,0 +1,64 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  AppInitStatus,
+  BookInfo,
+  EditionInfo,
+  SearchHit,
+  SpaceItemDetail,
+  SpaceSummary,
+  TagInfo,
+  VerseDetail,
+  VerseRef,
+} from "../types";
+
+export const api = {
+  init: () => invoke<AppInitStatus>("get_init_status"),
+  editions: () => invoke<EditionInfo[]>("get_editions"),
+  books: () => invoke<BookInfo[]>("get_books"),
+  readChapter: (editionId: string, osisId: string, chapter: number) =>
+    invoke<VerseDetail[]>("read_chapter", {
+      editionId,
+      osisId,
+      chapter,
+    }),
+  search: (query: string, editionId?: string) =>
+    invoke<SearchHit[]>("search_verses", {
+      query,
+      editionId: editionId ?? null,
+      limit: 50,
+    }),
+  spacesList: () => invoke<SpaceSummary[]>("spaces_list"),
+  spacesCreate: (name: string, note?: string) =>
+    invoke<SpaceSummary>("spaces_create", { name, note: note ?? null }),
+  spacesUpdate: (spaceId: string, name?: string, note?: string) =>
+    invoke<void>("spaces_update", {
+      spaceId,
+      name: name ?? null,
+      note: note ?? null,
+    }),
+  spacesDelete: (spaceId: string) => invoke<void>("spaces_delete", { spaceId }),
+  spacesItems: (spaceId: string) =>
+    invoke<SpaceItemDetail[]>("spaces_items", { spaceId }),
+  spacesAddItem: (spaceId: string, verses: VerseRef[], note?: string) =>
+    invoke<SpaceItemDetail>("spaces_add_item", {
+      spaceId,
+      verses,
+      note: note ?? null,
+    }),
+  spacesUpdateItemNote: (itemId: string, note: string | null) =>
+    invoke<void>("spaces_update_item_note", { itemId, note }),
+  spacesRemoveItem: (itemId: string) =>
+    invoke<SpaceItemDetail>("spaces_remove_item", { itemId }),
+  spacesRestoreItem: (item: SpaceItemDetail) =>
+    invoke<void>("spaces_restore_item", { item }),
+  tagsList: () => invoke<TagInfo[]>("tags_list"),
+  spacesSetTags: (spaceId: string, tags: string[]) =>
+    invoke<void>("spaces_set_tags", { spaceId, tags }),
+  itemSetTags: (itemId: string, tags: string[]) =>
+    invoke<void>("item_set_tags", { itemId, tags }),
+  spacesGetTags: (spaceId: string) =>
+    invoke<string[]>("spaces_get_tags", { spaceId }),
+  settingsGet: (key: string) => invoke<string | null>("settings_get", { key }),
+  settingsSet: (key: string, value: string) =>
+    invoke<void>("settings_set", { key, value }),
+};
