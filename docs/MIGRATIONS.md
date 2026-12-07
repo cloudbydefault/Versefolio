@@ -13,3 +13,16 @@
 - Foreign keys enabled; `ON DELETE CASCADE` for Space-owned rows.
 
 Upgrades must never drop user workspace data. Corpus may be rebuilt or re-imported without touching `workspace.sqlite`.
+
+## Corpus replacement (0.1B+)
+
+Handled in `corpus/activate.rs` on startup when the bundled corpus version advances:
+
+1. **Backup** existing `scripture.sqlite` beside the app data directory (SQLite backup API).
+2. **Stage** new bundle copy; verify schema and verse counts.
+3. **Verify** workspace captures still resolve against new corpus (`capture_key` + edition-aware verse refs).
+4. **Swap** database atomically; leave backup for manual recovery if launch fails mid-flight.
+
+`workspace.sqlite` is never deleted or overwritten during corpus upgrade. Failed staging keeps the previous scripture file active.
+
+Synthetic tests: `tests/corpus_upgrade.rs` (workspace backup). Full interrupt/recovery testing should use temporary app data directories before release.

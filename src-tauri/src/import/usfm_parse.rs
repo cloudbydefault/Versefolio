@@ -20,6 +20,8 @@ pub struct ParsedVerse {
     pub verse: u32,
     pub verse_label: String,
     pub display_text: String,
+    /// Verse body before inline stripping (for lexical extraction only).
+    pub raw_usfm: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,6 +157,7 @@ fn parse_verse_segments(line: &str, chapter: u32, osis_id: &str, verses: &mut Ve
             Some(n) => (&rem[..n], &rem[n..]),
             None => (rem, ""),
         };
+        let raw_usfm = text_part.to_string();
         let display_text = strip_inline_usfm(text_part);
         if display_text.is_empty() {
             rest = next;
@@ -167,6 +170,7 @@ fn parse_verse_segments(line: &str, chapter: u32, osis_id: &str, verses: &mut Ve
             verse,
             verse_label: label,
             display_text,
+            raw_usfm,
         });
         rest = next;
     }

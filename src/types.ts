@@ -12,6 +12,7 @@ export interface VerseRef {
 
 export interface VerseDetail extends VerseRef {
   book_name: string;
+  verse_label?: string;
   display_text: string;
 }
 
@@ -76,6 +77,13 @@ export interface SearchPageResult {
   hits: SearchHit[];
   total_estimate: number;
   match_terms: string[];
+  suggestions?: SearchSuggestion[];
+}
+
+export interface SearchSuggestion {
+  text: string;
+  kind: string;
+  rank: number;
 }
 
 export interface ChapterMeta {

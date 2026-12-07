@@ -32,6 +32,8 @@ pub struct VerseDetail {
     pub book_name: String,
     pub chapter: u32,
     pub verse: u32,
+    #[serde(default)]
+    pub verse_label: String,
     pub display_text: String,
 }
 
@@ -116,6 +118,21 @@ pub struct SearchPageResult {
     pub hits: Vec<SearchHit>,
     pub total_estimate: u32,
     pub match_terms: Vec<String>,
+    #[serde(default)]
+    pub suggestions: Vec<SearchSuggestion>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchSuggestion {
+    pub text: String,
+    pub kind: String,
+    pub rank: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerseLabelMeta {
+    pub verse: u32,
+    pub verse_label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

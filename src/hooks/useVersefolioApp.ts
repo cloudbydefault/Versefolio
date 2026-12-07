@@ -12,6 +12,7 @@ import type {
   BookInfo,
   CenterView,
   SearchHit,
+  SearchSuggestion,
   SpaceItemDetail,
   SpaceSummary,
   TagInfo,
@@ -48,9 +49,22 @@ export function useVersefolioApp() {
   const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchOffset, setSearchOffset] = useState(0);
-  const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
+  const [searchSuggestions, setSearchSuggestions] = useState<SearchSuggestion[]>([]);
+  const [suggestIndex, setSuggestIndex] = useState(-1);
+  const [searchTestament, setSearchTestament] = useState<"" | "OT" | "NT">("");
+  const [searchSort, setSearchSort] = useState<"relevance" | "canonical">("relevance");
+  const [matchTerms, setMatchTerms] = useState<string[]>([]);
+  const [noResultSuggestions, setNoResultSuggestions] = useState<SearchSuggestion[]>([]);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("vf-search-history") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
   const [searching, setSearching] = useState(false);
   const [lastSearchQuery, setLastSearchQuery] = useState("");
+  const [scrollToVerseKey, setScrollToVerseKey] = useState<string | null>(null);
   const searchReq = useRef(0);
 
   const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
@@ -321,13 +335,26 @@ export function useVersefolioApp() {
       clearSelection();
     }
     try {
-      const page = await api.searchPage(searchQuery, edition, offset, 50);
+      const page = await api.searchPage(searchQuery, edition, offset, 50, {
+        testament: searchTestament || undefined,
+        sort: searchSort,
+      });
       if (reqId !== searchReq.current) return;
       setSearchResults(page.hits);
       setSearchTotal(page.total_estimate);
       setSearchOffset(offset);
       setLastSearchQuery(searchQuery.trim());
+      setMatchTerms(page.match_terms);
+      setNoResultSuggestions(page.suggestions ?? []);
       setCenterView("search");
+      if (offset === 0) {
+        const q = searchQuery.trim();
+        setSearchHistory((prev) => {
+          const next = [q, ...prev.filter((x) => x !== q)].slice(0, 12);
+          localStorage.setItem("vf-search-history", JSON.stringify(next));
+          return next;
+        });
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -344,7 +371,10 @@ export function useVersefolioApp() {
     const t = window.setTimeout(() => {
       const reqId = ++searchReq.current;
       void api.searchSuggest(q, editionId).then((s) => {
-        if (reqId === searchReq.current) setSearchSuggestions(s);
+        if (reqId === searchReq.current) {
+          setSearchSuggestions(s);
+          setSuggestIndex(-1);
+        }
       });
     }, 220);
     return () => window.clearTimeout(t);
@@ -357,6 +387,7 @@ export function useVersefolioApp() {
     setCenterView("scripture");
     await loadChapter(hit.edition_id, hit.osis_id, hit.chapter);
     const key = verseKey(hit);
+    setScrollToVerseKey(key);
     setSelection(new Set([key]));
     setAnchorKey(key);
     rememberSelectionText(key, hit.display_text);
@@ -384,11 +415,26 @@ export function useVersefolioApp() {
     await loadChapter(editionId, book, 1);
   };
 
-  const navigateTo = async (book: string, ch: number) => {
+  const navigateTo = async (book: string, ch: number, verse?: number) => {
     setOsisId(book);
     setChapter(ch);
+    setCenterView("scripture");
     clearSelection();
     await loadChapter(editionId, book, ch);
+    if (verse !== undefined) {
+      const key = verseKey({
+        edition_id: editionId,
+        osis_id: book,
+        chapter: ch,
+        verse,
+      });
+      setScrollToVerseKey(key);
+    }
+  };
+
+  const clearSearchHistory = () => {
+    setSearchHistory([]);
+    localStorage.removeItem("vf-search-history");
   };
 
   const stepChapter = async (delta: number) => {
@@ -460,6 +506,18 @@ export function useVersefolioApp() {
     searchTotal,
     searchOffset,
     searchSuggestions,
+    suggestIndex,
+    setSuggestIndex,
+    searchTestament,
+    setSearchTestament,
+    searchSort,
+    setSearchSort,
+    matchTerms,
+    noResultSuggestions,
+    searchHistory,
+    clearSearchHistory,
+    scrollToVerseKey,
+    setScrollToVerseKey,
     searching,
     lastSearchQuery,
     runSearch,

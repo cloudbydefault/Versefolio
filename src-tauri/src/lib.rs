@@ -27,6 +27,7 @@ pub fn run() {
             commands::search_verses,
             commands::search_verses_page,
             commands::search_suggest,
+            commands::get_verse_labels,
             commands::get_book_chapters,
             commands::navigate_chapter,
             commands::get_library_diagnostics,

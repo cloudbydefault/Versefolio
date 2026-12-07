@@ -1,8 +1,8 @@
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
-    resolve_neighbor_chapter, search_page, search_text,
+    list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
 };
-use crate::search::engine::search_suggestions;
+use crate::search::suggest::suggest;
 use crate::db::workspace::{
     add_space_item, create_space, delete_space, list_space_items, list_spaces, list_tags,
     remove_space_item, restore_space_item, set_item_tags, set_space_tags, space_tags,
@@ -10,7 +10,8 @@ use crate::db::workspace::{
 };
 use crate::models::{
     AppInitStatus, BookInfo, ChapterMeta, ChapterNavResult, EditionInfo, LibraryDiagnostics,
-    SearchHit, SearchPageResult, SpaceItemDetail, SpaceSummary, TagInfo, VerseDetail, VerseRef,
+    SearchHit, SearchPageResult, SearchSuggestion, SpaceItemDetail, SpaceSummary, TagInfo,
+    VerseDetail, VerseLabelMeta, VerseRef,
 };
 use crate::state::AppState;
 use tauri::State;
@@ -47,24 +48,26 @@ pub fn read_chapter(
 pub fn search_verses_page(
     query: String,
     edition_id: Option<String>,
+    testament: Option<String>,
+    book_osis: Option<String>,
+    sort: Option<String>,
     offset: Option<u32>,
     limit: Option<u32>,
     state: State<'_, AppState>,
 ) -> Result<SearchPageResult, String> {
     let conn = state.scripture.lock().unwrap();
-    let page = search_page(
+    let testament = testament.map(|t| t.to_ascii_uppercase());
+    search_page(
         &conn,
         &query,
         edition_id.as_deref(),
+        testament.as_deref(),
+        book_osis.as_deref(),
         offset.unwrap_or(0),
         limit.unwrap_or(50),
+        sort.as_deref() == Some("canonical"),
     )
-    .map_err(|e| e.to_string())?;
-    Ok(SearchPageResult {
-        hits: page.hits,
-        total_estimate: page.total_estimate,
-        match_terms: page.match_terms,
-    })
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -73,15 +76,26 @@ pub fn search_suggest(
     edition_id: Option<String>,
     limit: Option<u32>,
     state: State<'_, AppState>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<SearchSuggestion>, String> {
     let conn = state.scripture.lock().unwrap();
-    search_suggestions(
+    suggest(
         &conn,
         &prefix,
         edition_id.as_deref(),
         limit.unwrap_or(12),
     )
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_verse_labels(
+    edition_id: String,
+    osis_id: String,
+    chapter: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<VerseLabelMeta>, String> {
+    let conn = state.scripture.lock().unwrap();
+    list_verse_labels(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

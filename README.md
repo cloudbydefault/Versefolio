@@ -1,6 +1,6 @@
 # Versefolio
 
-Local-first Scripture research workspace for macOS (Apple Silicon first). Milestone **0.1B** ships a **full offline BSB + LSG 1910** corpus (USFM import), advanced search, safe upgrade from the demo seed, and UI corrections. The demo JSON fixture remains for tests and dev fallback.
+Local-first Scripture research workspace for macOS (Apple Silicon first). Milestone **0.1B.1** ships a **full offline BSB + LSG 1910** corpus (USFM import), advanced search with suggestions, verse-level navigation, safe corpus upgrade, and integrity tooling. The demo JSON fixture remains for tests and dev fallback.
 
 ## Prerequisites
 
@@ -62,6 +62,10 @@ Paths are shown in the in-app demo banner via `get_init_status` (application dat
 - Architecture: `docs/ARCHITECTURE.md`
 - Migrations: `docs/MIGRATIONS.md`
 - Milestone 0.1B report: `docs/MILESTONE-0.1B.md`
+- Milestone 0.1B.1 report: `docs/MILESTONE-0.1B.1.md`
+- Search behavior: `docs/SEARCH.md`
+- Benchmarks: `docs/BENCHMARKS.md`
+- Strong’s USFM audit: `docs/STRONGS_SOURCE_AUDIT.md`
 
 ## Manual smoke checklist (macOS)
 

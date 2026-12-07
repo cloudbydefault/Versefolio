@@ -5,6 +5,7 @@ use crate::db::scripture_schema::{
 use crate::error::{AppError, AppResult};
 use crate::import::aliases::rebuild_book_aliases;
 use crate::import::osis::{order_index, testament_for_osis, CANONICAL_ORDER};
+use crate::import::lexical_extract::{extract_lexical_spans, write_lexical_jsonl, VerseLexicalRecord};
 use crate::import::usfm_parse::parse_usfm_file;
 use crate::search::normalize::search_key_from_display;
 use rusqlite::{params, Connection};
@@ -16,6 +17,8 @@ pub struct BuildOptions {
     pub bsb_dir: PathBuf,
     pub lsg_dir: PathBuf,
     pub out_path: PathBuf,
+    /// Optional path for LSG Strong markup JSONL (not bundled in release).
+    pub lexical_out: Option<PathBuf>,
 }
 
 pub fn build_corpus(opts: &BuildOptions) -> AppResult<ImportStats> {
@@ -28,9 +31,34 @@ pub fn build_corpus(opts: &BuildOptions) -> AppResult<ImportStats> {
 
     let mut stats = ImportStats::default();
     let mut books: HashMap<String, (String, String, String)> = HashMap::new();
+    let mut lexical_records: Vec<VerseLexicalRecord> = Vec::new();
 
-    import_edition(&conn, "BSB", &opts.bsb_dir, false, &mut stats, &mut books)?;
-    import_edition(&conn, "LSG1910", &opts.lsg_dir, true, &mut stats, &mut books)?;
+    import_edition(
+        &conn,
+        "BSB",
+        &opts.bsb_dir,
+        false,
+        &mut stats,
+        &mut books,
+        &mut None,
+    )?;
+    import_edition(
+        &conn,
+        "LSG1910",
+        &opts.lsg_dir,
+        true,
+        &mut stats,
+        &mut books,
+        &mut Some(&mut lexical_records),
+    )?;
+    if let Some(path) = &opts.lexical_out {
+        write_lexical_jsonl(path, &lexical_records)?;
+        stats.warnings.push(format!(
+            "Wrote {} LSG lexical records to {} (not redistributed in app bundle)",
+            lexical_records.len(),
+            path.display()
+        ));
+    }
 
     upsert_books(&conn, &books)?;
     rebuild_book_aliases(&conn)?;
@@ -38,6 +66,9 @@ pub fn build_corpus(opts: &BuildOptions) -> AppResult<ImportStats> {
     build_vocabulary(&conn)?;
     write_manifest(&conn, &opts, &stats)?;
     validate_corpus(&conn)?;
+    for note in crate::import::validate::run_integrity_checks(&conn)? {
+        stats.warnings.push(note);
+    }
     conn.execute_batch("PRAGMA synchronous = NORMAL;")?;
     stats.out_path = opts.out_path.display().to_string();
     Ok(stats)
@@ -50,6 +81,7 @@ fn import_edition(
     merge_fr_names: bool,
     stats: &mut ImportStats,
     books: &mut HashMap<String, (String, String, String)>,
+    lexical_out: &mut Option<&mut Vec<VerseLexicalRecord>>,
 ) -> AppResult<()> {
     conn.execute(
         "INSERT OR REPLACE INTO editions (id, label, language, versification, license_note, source_url)
@@ -142,6 +174,19 @@ fn import_edition(
             )?;
         }
         for v in &book.verses {
+            if let Some(buf) = lexical_out.as_mut() {
+                let spans = extract_lexical_spans(&v.raw_usfm);
+                if !spans.is_empty() {
+                    buf.push(VerseLexicalRecord {
+                        edition_id: edition_id.to_string(),
+                        osis_id: v.osis_id.clone(),
+                        chapter: v.chapter,
+                        verse_label: v.verse_label.clone(),
+                        spans,
+                        raw_segment_len: v.raw_usfm.len(),
+                    });
+                }
+            }
             let search_text = search_key_from_display(&v.display_text);
             let source_ref = format!("{} {}:{}:{}", edition_id, v.osis_id, v.chapter, v.verse_label);
             tx.execute(

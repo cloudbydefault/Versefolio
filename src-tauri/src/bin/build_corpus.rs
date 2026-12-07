@@ -29,10 +29,12 @@ fn main() {
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent).ok();
     }
+    let lexical = PathBuf::from("data/generated/lsg_strong_markup.jsonl");
     let stats = build_corpus(&BuildOptions {
         bsb_dir: bsb,
         lsg_dir: lsg,
         out_path: out.clone(),
+        lexical_out: Some(lexical),
     })
     .expect("corpus build failed");
     println!(

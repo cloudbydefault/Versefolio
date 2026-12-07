@@ -59,6 +59,7 @@ export function CenterWorkspace({ app }: { app: App }) {
               osisId={app.osisId}
               chapter={app.chapter}
               onSelect={(book, ch) => void app.navigateTo(book, ch)}
+              onSelectVerse={(book, ch, verse) => void app.navigateTo(book, ch, verse)}
             />
             <Button variant="ghost" size="icon" aria-label="Next chapter" onClick={() => void app.stepChapter(1)}>
               <ChevronRight size={16} />
@@ -145,6 +146,8 @@ export function CenterWorkspace({ app }: { app: App }) {
               verses={app.chapterVerses}
               selection={app.selection}
               settings={settings}
+              scrollToVerseKey={app.scrollToVerseKey}
+              onScrollDone={() => app.setScrollToVerseKey(null)}
               onVerseClick={(v, ev) => app.onVerseClick(v, app.editionId, ev)}
             />
             <SelectionToolbar
@@ -202,7 +205,28 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
             value={app.searchQuery}
             onChange={(e) => app.setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void app.runSearch();
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                app.setSuggestIndex((i: number) =>
+                  Math.min(i + 1, app.searchSuggestions.length - 1),
+                );
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                app.setSuggestIndex((i: number) => Math.max(i - 1, 0));
+                return;
+              }
+              if (e.key === "Enter") {
+                const pick =
+                  app.suggestIndex >= 0
+                    ? app.searchSuggestions[app.suggestIndex]?.text
+                    : app.searchQuery;
+                if (pick) {
+                  app.setSearchQuery(pick);
+                  void app.runSearch();
+                }
+              }
             }}
             role="combobox"
             aria-expanded={app.searchSuggestions.length > 0}
@@ -210,23 +234,47 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
           />
           {app.searchSuggestions.length > 0 && (
             <ul className="search-suggestions" role="listbox">
-              {app.searchSuggestions.map((s) => (
-                <li key={s}>
+              {app.searchSuggestions.map((s, idx) => (
+                <li key={`${s.text}-${s.kind}`}>
                   <button
                     type="button"
+                    className={idx === app.suggestIndex ? "is-active" : ""}
                     onClick={() => {
-                      app.setSearchQuery(s);
+                      app.setSearchQuery(s.text);
                       void app.runSearch();
                     }}
                   >
-                    {s}
+                    {s.text} <span className="vf-badge vf-badge--match">{s.kind}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <div className="search-meta">
+        <div className="search-meta" style={{ flexWrap: "wrap", gap: 8 }}>
+          <Select
+            aria-label="Testament filter"
+            value={app.searchTestament}
+            onChange={(e) => {
+              app.setSearchTestament(e.target.value as "" | "OT" | "NT");
+              if (app.lastSearchQuery) void app.runSearch();
+            }}
+          >
+            <option value="">All testament</option>
+            <option value="OT">Old Testament</option>
+            <option value="NT">New Testament</option>
+          </Select>
+          <Select
+            aria-label="Sort order"
+            value={app.searchSort}
+            onChange={(e) => {
+              app.setSearchSort(e.target.value as "relevance" | "canonical");
+              if (app.lastSearchQuery) void app.runSearch(app.searchOffset);
+            }}
+          >
+            <option value="relevance">Relevance</option>
+            <option value="canonical">Canonical</option>
+          </Select>
           <Button variant="primary" onClick={() => void app.runSearch()} disabled={app.searching}>
             {app.searching ? "Searching…" : "Search"}
           </Button>
@@ -237,13 +285,46 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
             </span>
           )}
         </div>
+        {app.searchHistory.length > 0 && (
+          <div className="search-history">
+            {app.searchHistory.map((h) => (
+              <button key={h} type="button" className="vf-chip" onClick={() => {
+                app.setSearchQuery(h);
+                void app.runSearch();
+              }}>
+                {h}
+              </button>
+            ))}
+            <Button variant="ghost" size="sm" onClick={app.clearSearchHistory}>
+              Clear history
+            </Button>
+          </div>
+        )}
       </div>
-      {app.searchResults.length === 0 ? (
+      {app.lastSearchQuery && app.searchResults.length === 0 && !app.searching ? (
         <div className="vf-empty">
           <p className="vf-empty__title">Search the library</p>
           <p>Try John 3:16, 2 Rois 6:15-17, &quot;ne crains point&quot;, or foi AND amour.</p>
+          {app.noResultSuggestions.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <p>Suggestions:</p>
+              {app.noResultSuggestions.map((s) => (
+                <button
+                  key={s.text}
+                  type="button"
+                  className="vf-chip"
+                  onClick={() => {
+                    app.setSearchQuery(s.text);
+                    void app.runSearch();
+                  }}
+                >
+                  {s.text}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      ) : (
+      ) : app.searchResults.length > 0 ? (
         <ul className="search-results" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {app.searchResults.map((hit) => {
             const key = verseKey(hit);
@@ -283,7 +364,7 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
             );
           })}
         </ul>
-      )}
+      ) : null}
       {app.searchTotal > app.searchResults.length + app.searchOffset && (
         <div style={{ textAlign: "center", padding: 16 }}>
           <Button variant="ghost" onClick={() => void app.runSearch(app.searchOffset + 50)}>

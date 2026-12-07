@@ -5,7 +5,7 @@ use crate::reference::parser::{load_alias_map, parse_reference};
 use crate::search::normalize::normalize_latin;
 use crate::search::query::{parse_search_query, Clause, Term};
 use rusqlite::{params, Connection};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 200;
@@ -154,9 +154,11 @@ pub fn search(conn: &Connection, query: &str, opts: SearchOptions<'_>) -> AppRes
 
     match opts.sort {
         SearchSort::Canonical => {
+            let order = book_order_map(conn)?;
             hits.sort_by(|a, b| {
-                a.osis_id
-                    .cmp(&b.osis_id)
+                let oa = order.get(&a.osis_id).copied().unwrap_or(999);
+                let ob = order.get(&b.osis_id).copied().unwrap_or(999);
+                oa.cmp(&ob)
                     .then(a.chapter.cmp(&b.chapter))
                     .then(a.verse.cmp(&b.verse))
             });
@@ -277,6 +279,55 @@ fn reference_hits(
     Ok(hits)
 }
 
+fn exact_word_hits(
+    conn: &Connection,
+    norm: &str,
+    edition_id: Option<&str>,
+    testament: Option<&str>,
+    book_osis: Option<&str>,
+    limit: u32,
+) -> AppResult<Vec<SearchHit>> {
+    let pattern_space = format!("% {norm} %");
+    let pattern_start = format!("{norm} %");
+    let pattern_end = format!("% {norm}");
+    let mut sql = String::from(
+        "SELECT v.edition_id, v.osis_id, b.name_en, v.chapter, v.verse, v.display_text
+         FROM verses v JOIN books b ON b.osis_id = v.osis_id
+         WHERE (v.search_text = ?1 OR v.search_text LIKE ?2 OR v.search_text LIKE ?3 OR v.search_text LIKE ?4)",
+    );
+    if edition_id.is_some() {
+        sql.push_str(" AND v.edition_id = ?5");
+    }
+    if testament.is_some() {
+        sql.push_str(" AND b.testament = ?");
+    }
+    if book_osis.is_some() {
+        sql.push_str(" AND v.osis_id = ?");
+    }
+    sql.push_str(" ORDER BY b.order_index, v.chapter, v.verse LIMIT ?");
+    let mut stmt = conn.prepare(&sql)?;
+    let hits = if let Some(ed) = edition_id {
+        let rows = stmt.query_map(
+            params![norm, pattern_start, pattern_end, pattern_space, ed, limit],
+            map_like_row("exact"),
+        )?;
+        rows.filter_map(|r| r.ok()).collect()
+    } else {
+        let rows = stmt.query_map(
+            params![norm, pattern_start, pattern_end, pattern_space, limit],
+            map_like_row("exact"),
+        )?;
+        rows.filter_map(|r| r.ok()).collect()
+    };
+    Ok(hits)
+}
+
+fn book_order_map(conn: &Connection) -> AppResult<HashMap<String, i32>> {
+    let mut stmt = conn.prepare("SELECT osis_id, order_index FROM books")?;
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)?)))?;
+    Ok(rows.filter_map(|r| r.ok()).collect())
+}
+
 fn term_search(
     conn: &Connection,
     term: &Term,
@@ -294,6 +345,17 @@ fn term_search(
     }
 
     let mut hits = Vec::new();
+
+    if matches!(term, Term::Word(_)) && norm.len() >= 2 {
+        hits.extend(exact_word_hits(
+            conn,
+            &norm,
+            edition_id,
+            testament,
+            book_osis,
+            limit,
+        )?);
+    }
 
     if fts5_available(conn)? && norm.len() >= 2 {
         let fts_query = match term {
@@ -512,7 +574,7 @@ fn sql_conjunctive_search(
         sql.push_str(" AND v.osis_id = ?");
         params.push(bk.to_string());
     }
-    sql.push_str(" ORDER BY b.order_index, v.chapter, v.verse");
+    sql.push_str(" ORDER BY b.order_index, v.chapter, v.verse, v.id");
 
     let mut stmt = conn.prepare(&sql)?;
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params
@@ -544,47 +606,4 @@ fn sql_conjunctive_search(
         total_estimate: total,
         match_terms,
     })
-}
-
-pub fn search_suggestions(
-    conn: &Connection,
-    prefix: &str,
-    edition_id: Option<&str>,
-    limit: u32,
-) -> AppResult<Vec<String>> {
-    let norm = normalize_latin(prefix.trim());
-    if norm.len() < 2 {
-        return Ok(vec![]);
-    }
-    let like = format!("{norm}%");
-    let mut suggestions = Vec::new();
-
-    let mut stmt = conn.prepare(
-        "SELECT alias FROM book_aliases WHERE alias LIKE ?1 ORDER BY LENGTH(alias) LIMIT ?2",
-    )?;
-    let rows = stmt.query_map(params![like, limit], |r| r.get::<_, String>(0))?;
-    for row in rows {
-        if let Ok(a) = row {
-            suggestions.push(a);
-        }
-    }
-
-    if let Some(ed) = edition_id {
-        let mut stmt = conn.prepare(
-            "SELECT token FROM search_vocabulary
-             WHERE edition_id = ?1 AND token LIKE ?2
-             ORDER BY frequency DESC LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![ed, like, limit], |r| r.get::<_, String>(0))?;
-        for row in rows {
-            if let Ok(t) = row {
-                if !suggestions.contains(&t) {
-                    suggestions.push(t);
-                }
-            }
-        }
-    }
-
-    suggestions.truncate(limit as usize);
-    Ok(suggestions)
 }

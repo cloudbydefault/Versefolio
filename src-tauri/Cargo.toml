@@ -18,6 +18,10 @@ path = "src/main.rs"
 name = "build_corpus"
 path = "src/bin/build_corpus.rs"
 
+[[bin]]
+name = "bench_search"
+path = "src/bin/bench_search.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

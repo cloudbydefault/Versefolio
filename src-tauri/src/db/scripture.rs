@@ -155,7 +155,7 @@ pub fn get_chapter(
     let mut stmt = conn.prepare(
         "SELECT v.edition_id, v.osis_id,
                 CASE WHEN e.language = 'fr' THEN b.name_fr ELSE b.name_en END,
-                v.chapter, v.verse, v.display_text
+                v.chapter, v.verse, v.verse_label, v.display_text
          FROM verses v
          JOIN books b ON b.osis_id = v.osis_id
          JOIN editions e ON e.id = v.edition_id
@@ -169,7 +169,8 @@ pub fn get_chapter(
             book_name: row.get(2)?,
             chapter: row.get(3)?,
             verse: row.get(4)?,
-            display_text: row.get(5)?,
+            verse_label: row.get(5)?,
+            display_text: row.get(6)?,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -195,25 +196,66 @@ pub fn search_text(
     Ok(page.hits)
 }
 
+pub fn list_verse_labels(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+) -> AppResult<Vec<crate::models::VerseLabelMeta>> {
+    let mut stmt = conn.prepare(
+        "SELECT verse, verse_label FROM verses
+         WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
+         ORDER BY verse",
+    )?;
+    let rows = stmt.query_map(params![edition_id, osis_id, chapter], |row| {
+        Ok(crate::models::VerseLabelMeta {
+            verse: row.get(0)?,
+            verse_label: row.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 pub fn search_page(
     conn: &Connection,
     query: &str,
     edition_id: Option<&str>,
+    testament: Option<&str>,
+    book_osis: Option<&str>,
     offset: u32,
     limit: u32,
-) -> AppResult<crate::search::engine::SearchPage> {
+    sort_canonical: bool,
+) -> AppResult<crate::models::SearchPageResult> {
     use crate::search::engine::{search, SearchOptions, SearchSort};
-    search(
+    use crate::search::suggest::no_results_alternatives;
+    let page = search(
         conn,
         query,
         SearchOptions {
             edition_id,
+            testament,
+            book_osis,
             offset,
             limit,
-            sort: SearchSort::Relevance,
+            sort: if sort_canonical {
+                SearchSort::Canonical
+            } else {
+                SearchSort::Relevance
+            },
             ..Default::default()
         },
-    )
+    )?;
+    let suggestions = if page.hits.is_empty() {
+        no_results_alternatives(conn, query, edition_id)?
+    } else {
+        vec![]
+    };
+    Ok(crate::models::SearchPageResult {
+        hits: page.hits,
+        total_estimate: page.total_estimate,
+        match_terms: page.match_terms,
+        suggestions,
+    })
 }
 
 pub fn library_diagnostics(conn: &Connection) -> AppResult<crate::models::LibraryDiagnostics> {

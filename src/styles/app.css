@@ -569,8 +569,22 @@
   cursor: pointer;
 }
 
-.search-suggestions button:hover {
+.search-suggestions button:hover,
+.search-suggestions button.is-active {
   background: var(--color-surface-hover);
+}
+
+.search-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.verse-line--focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .tag-chip-editor__chips {

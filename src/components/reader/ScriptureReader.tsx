@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { detectScriptDirection } from "../../lib/scriptDirection";
 import type { ReadingSettings } from "../../hooks/useReadingSettings";
 import type { VerseDetail } from "../../types";
@@ -10,6 +11,8 @@ export function ScriptureReader({
   verses,
   selection,
   settings,
+  scrollToVerseKey,
+  onScrollDone,
   onVerseClick,
 }: {
   editionId: string;
@@ -18,8 +21,21 @@ export function ScriptureReader({
   verses: VerseDetail[];
   selection: Set<string>;
   settings: ReadingSettings;
+  scrollToVerseKey?: string | null;
+  onScrollDone?: () => void;
   onVerseClick: (v: VerseDetail, ev: React.MouseEvent) => void;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!scrollToVerseKey || !scrollRef.current) return;
+    const el = scrollRef.current.querySelector(`[data-verse-key="${scrollToVerseKey}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("verse-line--focus");
+      onScrollDone?.();
+    }
+  }, [scrollToVerseKey, verses, onScrollDone]);
   if (verses.length === 0) {
     return (
       <div className="vf-empty">
@@ -30,7 +46,7 @@ export function ScriptureReader({
   }
 
   return (
-    <div className="reader-wrap">
+    <div className="reader-wrap" ref={scrollRef}>
       <div
         className="reader-column scripture-block"
         style={{
@@ -47,6 +63,7 @@ export function ScriptureReader({
           return (
             <div
               key={key}
+              data-verse-key={key}
               className={`verse-line ${selection.has(key) ? "verse-line--selected" : ""}`}
               style={{ marginBottom: `${settings.verseSpacing}em` }}
             >

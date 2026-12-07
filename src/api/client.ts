@@ -7,6 +7,7 @@ import type {
   LibraryDiagnostics,
   SearchHit,
   SearchPageResult,
+  SearchSuggestion,
   SpaceItemDetail,
   SpaceSummary,
   TagInfo,
@@ -30,18 +31,33 @@ export const api = {
       editionId: editionId ?? null,
       limit: 50,
     }),
-  searchPage: (query: string, editionId?: string, offset = 0, limit = 50) =>
+  searchPage: (
+    query: string,
+    editionId?: string,
+    offset = 0,
+    limit = 50,
+    opts?: { testament?: string; bookOsis?: string; sort?: "relevance" | "canonical" },
+  ) =>
     invoke<SearchPageResult>("search_verses_page", {
       query,
       editionId: editionId ?? null,
+      testament: opts?.testament ?? null,
+      bookOsis: opts?.bookOsis ?? null,
+      sort: opts?.sort ?? null,
       offset,
       limit,
     }),
   searchSuggest: (prefix: string, editionId?: string) =>
-    invoke<string[]>("search_suggest", {
+    invoke<SearchSuggestion[]>("search_suggest", {
       prefix,
       editionId: editionId ?? null,
       limit: 12,
+    }),
+  getVerseLabels: (editionId: string, osisId: string, chapter: number) =>
+    invoke<{ verse: number; verse_label: string }[]>("get_verse_labels", {
+      editionId,
+      osisId,
+      chapter,
     }),
   getBookChapters: (editionId: string, osisId: string) =>
     invoke<ChapterMeta[]>("get_book_chapters", { editionId, osisId }),

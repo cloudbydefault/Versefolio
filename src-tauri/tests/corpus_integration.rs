@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 use std::path::PathBuf;
-use versefolio_lib::db::scripture::{migrate_scripture, search_text};
+use versefolio_lib::db::scripture::{migrate_scripture, search_page, search_text};
+use versefolio_lib::search::suggest::suggest;
 use versefolio_lib::reference::parser::{load_alias_map, parse_reference};
 
 fn corpus_path() -> Option<PathBuf> {
@@ -30,4 +31,21 @@ fn full_corpus_search_samples() {
     assert!(!hits.is_empty(), "foi AND amour");
     let phrase = search_text(&conn, "\"ne crains point\"", Some("LSG1910"), 10).unwrap();
     assert!(!phrase.is_empty(), "phrase search");
+
+    let or_hits = search_text(&conn, "foi OR amour", Some("LSG1910"), 30).unwrap();
+    assert!(!or_hits.is_empty(), "OR search");
+
+    let not_page = search_page(&conn, "amour NOT monde", Some("LSG1910"), None, None, 0, 50, false).unwrap();
+    assert!(not_page.total_estimate > 0, "NOT search returns hits");
+
+    for typo in ["melchised", "lisedek", "habakuk"] {
+        let sug = suggest(&conn, typo, Some("LSG1910"), 12).unwrap();
+        assert!(!sug.is_empty(), "suggest for {typo}");
+    }
+    let melch = suggest(&conn, "Melchisedk", Some("LSG1910"), 12).unwrap();
+    assert!(
+        melch.iter().any(|s| s.text.to_lowercase().contains("melchis")),
+        "Melchisedk suggests corpus spelling: {:?}",
+        melch
+    );
 }
