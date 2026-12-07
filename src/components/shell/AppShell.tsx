@@ -1,0 +1,110 @@
+import {
+  Panel,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
+} from "react-resizable-panels";
+import { useEffect, useRef, useState } from "react";
+import { useVersefolioApp } from "../../hooks/useVersefolioApp";
+import { Button } from "../ui";
+import { CenterWorkspace } from "./CenterWorkspace";
+import { CreateSpaceDialog } from "./CreateSpaceDialog";
+import { Sidebar } from "./Sidebar";
+import { StudyInspector } from "./StudyInspector";
+import { ToastHost } from "./ToastHost";
+import { PanelRightOpen } from "lucide-react";
+
+export function AppShell() {
+  const app = useVersefolioApp();
+  const inspectorRef = useRef<ImperativePanelHandle>(null);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
+    return localStorage.getItem("vf-inspector-collapsed") === "1";
+  });
+
+  useEffect(() => {
+    if (inspectorCollapsed) inspectorRef.current?.collapse();
+  }, [inspectorCollapsed]);
+
+  const collapseInspector = () => {
+    inspectorRef.current?.collapse();
+    setInspectorCollapsed(true);
+    localStorage.setItem("vf-inspector-collapsed", "1");
+  };
+
+  const expandInspector = () => {
+    inspectorRef.current?.expand();
+    setInspectorCollapsed(false);
+    localStorage.setItem("vf-inspector-collapsed", "0");
+  };
+
+  return (
+    <div className="app-shell">
+      {app.error && (
+        <div className="alert-inline" role="alert">
+          <span>{app.error}</span>
+          <Button variant="ghost" size="sm" onClick={() => app.setError(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+
+      <PanelGroup
+        direction="horizontal"
+        className="app-main-panels"
+        autoSaveId="versefolio-layout-v1"
+      >
+        <Panel defaultSize={18} minSize={15} maxSize={28}>
+          <Sidebar app={app} />
+        </Panel>
+        <PanelResizeHandle className="resize-handle" />
+        <Panel minSize={42} defaultSize={58}>
+          <CenterWorkspace app={app} />
+        </Panel>
+        <PanelResizeHandle className="resize-handle" />
+        <Panel
+          ref={inspectorRef}
+          defaultSize={24}
+          minSize={16}
+          maxSize={36}
+          collapsible
+          collapsedSize={0}
+          onCollapse={() => {
+            setInspectorCollapsed(true);
+            localStorage.setItem("vf-inspector-collapsed", "1");
+          }}
+          onExpand={() => {
+            setInspectorCollapsed(false);
+            localStorage.setItem("vf-inspector-collapsed", "0");
+          }}
+        >
+          <StudyInspector app={app} onCollapse={collapseInspector} />
+        </Panel>
+      </PanelGroup>
+
+      {inspectorCollapsed && (
+        <Button
+          variant="primary"
+          size="icon"
+          style={{ position: "fixed", right: 12, bottom: 72, zIndex: 50 }}
+          aria-label="Show inspector"
+          onClick={expandInspector}
+        >
+          <PanelRightOpen size={16} />
+        </Button>
+      )}
+
+      <CreateSpaceDialog
+        open={app.createSpaceOpen}
+        captureAfterCreate={app.selectedRefs.length > 0}
+        onClose={() => app.setCreateSpaceOpen(false)}
+        onCreate={(name, capture) => void app.createSpace(name, capture)}
+      />
+
+      <ToastHost
+        toast={app.toast}
+        onDismiss={() => app.setToast(null)}
+        onRefresh={app.refreshSpaces}
+      />
+    </div>
+  );
+}

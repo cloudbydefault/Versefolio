@@ -1,0 +1,449 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api/client";
+import { setVerseDragData } from "../lib/drag";
+import {
+  formatRefList,
+  refsFromSelection,
+  selectRange,
+  toggleInSet,
+} from "../lib/selection";
+import type {
+  AppInitStatus,
+  BookInfo,
+  CenterView,
+  SearchHit,
+  SpaceItemDetail,
+  SpaceSummary,
+  TagInfo,
+  VerseDetail,
+} from "../types";
+import { DND_MIME, verseKey } from "../types";
+
+export type ToastState =
+  | { kind: "message"; text: string; tone?: "default" | "success" | "error" }
+  | { kind: "undo"; text: string; item: SpaceItemDetail }
+  | null;
+
+export type InspectorTarget =
+  | { type: "space"; spaceId: string }
+  | { type: "item"; item: SpaceItemDetail }
+  | { type: "selection" }
+  | { type: "none" };
+
+export function useVersefolioApp() {
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const [init, setInit] = useState<AppInitStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [centerView, setCenterView] = useState<CenterView>("scripture");
+  const [editionId, setEditionId] = useState("BSB");
+  const [books, setBooks] = useState<BookInfo[]>([]);
+  const [osisId, setOsisId] = useState("John");
+  const [chapter, setChapter] = useState(3);
+  const [chapterVerses, setChapterVerses] = useState<VerseDetail[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [lastSearchQuery, setLastSearchQuery] = useState("");
+
+  const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
+  const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
+  const [spaceItems, setSpaceItems] = useState<SpaceItemDetail[]>([]);
+  const [spaceTags, setSpaceTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<TagInfo[]>([]);
+
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [selectionTexts, setSelectionTexts] = useState<Map<string, string>>(
+    new Map(),
+  );
+  const [anchorKey, setAnchorKey] = useState<string | null>(null);
+  const [dragOverSpaceId, setDragOverSpaceId] = useState<string | null>(null);
+  const [inspector, setInspector] = useState<InspectorTarget>({ type: "none" });
+  const [toast, setToast] = useState<ToastState>(null);
+  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+
+  const selectedRefs = useMemo(() => refsFromSelection(selection), [selection]);
+  const selectionLabel = useMemo(
+    () => formatRefList(selectedRefs, chapterVerses[0]?.book_name),
+    [selectedRefs, chapterVerses],
+  );
+
+  const bookLabel = useCallback(
+    (b: BookInfo) => (editionId === "LSG1910" ? b.name_fr : b.name_en),
+    [editionId],
+  );
+
+  const currentBookName = useMemo(() => {
+    const b = books.find((x) => x.osis_id === osisId);
+    return b ? bookLabel(b) : osisId;
+  }, [books, osisId, bookLabel]);
+
+  const refreshSpaces = useCallback(async () => {
+    const list = await api.spacesList();
+    setSpaces(list);
+    if (activeSpaceId) {
+      const items = await api.spacesItems(activeSpaceId);
+      setSpaceItems(items);
+      setSpaceTags(await api.spacesGetTags(activeSpaceId));
+    }
+  }, [activeSpaceId]);
+
+  const loadChapter = useCallback(
+    async (ed: string, book: string, ch: number) => {
+      const verses = await api.readChapter(ed, book, ch);
+      setChapterVerses(verses);
+      if (verses.length === 0) {
+        setError("Chapter not in the active demo corpus.");
+      } else {
+        setError(null);
+      }
+      return verses;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const status = await api.init();
+        setInit(status);
+        setEditionId(status.default_edition_id);
+        const [bookList, spaceList, tagList] = await Promise.all([
+          api.books(),
+          api.spacesList(),
+          api.tagsList(),
+        ]);
+        setBooks(bookList);
+        setSpaces(spaceList);
+        setTags(tagList);
+        await loadChapter(status.default_edition_id, "John", 3);
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [loadChapter]);
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        searchRef.current?.focus();
+        setCenterView("search");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (selectedRefs.length > 0) {
+      setInspector((prev) =>
+        prev.type === "space" || prev.type === "item" ? prev : { type: "selection" },
+      );
+    }
+  }, [selectedRefs.length]);
+
+  useEffect(() => {
+    if (!activeSpaceId) {
+      setSpaceItems([]);
+      setSpaceTags([]);
+      return;
+    }
+    (async () => {
+      setSpaceItems(await api.spacesItems(activeSpaceId));
+      setSpaceTags(await api.spacesGetTags(activeSpaceId));
+    })();
+  }, [activeSpaceId]);
+
+  const rememberSelectionText = (key: string, text: string) => {
+    setSelectionTexts((prev) => {
+      const next = new Map(prev);
+      next.set(key, text);
+      return next;
+    });
+  };
+
+  const onVerseClick = (
+    verse: VerseDetail,
+    edition: string,
+    ev: React.MouseEvent,
+    contextVerses: VerseDetail[] = chapterVerses,
+  ) => {
+    const key = verseKey({
+      edition_id: edition,
+      osis_id: verse.osis_id,
+      chapter: verse.chapter,
+      verse: verse.verse,
+    });
+    rememberSelectionText(key, verse.display_text);
+
+    if (ev.shiftKey && anchorKey) {
+      const next = selectRange(contextVerses, anchorKey, key, edition);
+      setSelection(next);
+      contextVerses.forEach((v) => {
+        const k = verseKey({ ...v, edition_id: edition });
+        if (next.has(k)) rememberSelectionText(k, v.display_text);
+      });
+      return;
+    }
+    if (ev.metaKey || ev.ctrlKey) {
+      setSelection(toggleInSet(selection, key));
+      setAnchorKey(key);
+      return;
+    }
+    setSelection(new Set([key]));
+    setAnchorKey(key);
+  };
+
+  const clearSelection = () => {
+    setSelection(new Set());
+    setAnchorKey(null);
+    setInspector((p) => (p.type === "selection" ? { type: "none" } : p));
+  };
+
+  const payloadFromSelection = () =>
+    JSON.stringify(
+      refsFromSelection(selection).map((r) => {
+        const parsed = r;
+        return parsed;
+      }),
+    );
+
+  const startDragSelection = (e: React.DragEvent) => {
+    if (selectedRefs.length === 0) return;
+    setVerseDragData(e.dataTransfer, payloadFromSelection(), selectedRefs.length);
+  };
+
+  const addSelectionToSpace = async (spaceId: string) => {
+    if (selectedRefs.length === 0) return;
+    try {
+      await api.spacesAddItem(spaceId, selectedRefs);
+      setToast({
+        kind: "message",
+        text: "Passage added to Space.",
+        tone: "success",
+      });
+      setSpaces(await api.spacesList());
+      setActiveSpaceId(spaceId);
+      await refreshSpaces();
+    } catch (e) {
+      const msg = String(e);
+      if (msg.toLowerCase().includes("already captured")) {
+        setToast({
+          kind: "message",
+          text: "This passage is already in that Space.",
+          tone: "error",
+        });
+      } else {
+        setError(msg);
+      }
+    }
+  };
+
+  const createSpace = async (name: string, capture = false) => {
+    const space = await api.spacesCreate(name.trim());
+    setSpaces(await api.spacesList());
+    setActiveSpaceId(space.id);
+    setCenterView("space");
+    setInspector({ type: "space", spaceId: space.id });
+    if (capture && selectedRefs.length > 0) {
+      await addSelectionToSpace(space.id);
+    }
+    setCreateSpaceOpen(false);
+  };
+
+  const removeItem = async (itemId: string) => {
+    const removed = await api.spacesRemoveItem(itemId);
+    setToast({ kind: "undo", text: "Passage removed.", item: removed });
+    await refreshSpaces();
+  };
+
+  const onDropSpace = async (spaceId: string, data: string) => {
+    try {
+      const verses = JSON.parse(data) as typeof selectedRefs;
+      await api.spacesAddItem(spaceId, verses);
+      setToast({
+        kind: "message",
+        text: "Dropped into Space.",
+        tone: "success",
+      });
+      setDragOverSpaceId(null);
+      setSpaces(await api.spacesList());
+      setActiveSpaceId(spaceId);
+      await refreshSpaces();
+    } catch (e) {
+      const msg = String(e);
+      if (msg.toLowerCase().includes("already captured")) {
+        setToast({
+          kind: "message",
+          text: "Duplicate capture — already in this Space.",
+          tone: "error",
+        });
+      } else {
+        setError(msg);
+      }
+    }
+  };
+
+  const runSearch = async () => {
+    if (!searchQuery.trim()) return;
+    setSearching(true);
+    setError(null);
+    try {
+      const hits = await api.search(searchQuery, editionId);
+      setSearchResults(hits);
+      setLastSearchQuery(searchQuery.trim());
+      setCenterView("search");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const openHit = async (hit: SearchHit) => {
+    setEditionId(hit.edition_id);
+    setOsisId(hit.osis_id);
+    setChapter(hit.chapter);
+    setCenterView("scripture");
+    await loadChapter(hit.edition_id, hit.osis_id, hit.chapter);
+    const key = verseKey(hit);
+    setSelection(new Set([key]));
+    setAnchorKey(key);
+    rememberSelectionText(key, hit.display_text);
+  };
+
+  const changeEdition = async (ed: string) => {
+    setEditionId(ed);
+    await api.settingsSet("default_edition_id", ed);
+    await loadChapter(ed, osisId, chapter);
+    if (centerView === "search" && lastSearchQuery) {
+      const hits = await api.search(lastSearchQuery, ed);
+      setSearchResults(hits);
+    }
+  };
+
+  const changeChapter = async (ch: number) => {
+    setChapter(ch);
+    clearSelection();
+    await loadChapter(editionId, osisId, ch);
+  };
+
+  const changeBook = async (book: string) => {
+    setOsisId(book);
+    clearSelection();
+    await loadChapter(editionId, book, chapter);
+  };
+
+  const stepChapter = async (delta: number) => {
+    const next = Math.max(1, chapter + delta);
+    await changeChapter(next);
+  };
+
+  const copySelection = async () => {
+    const lines = selectedRefs.map((r) => {
+      const key = verseKey(r);
+      const text = selectionTexts.get(key) ?? "";
+      return `${r.osis_id} ${r.chapter}:${r.verse} — ${text}`;
+    });
+    const block = `${selectionLabel}\n\n${lines.join("\n")}`;
+    await navigator.clipboard.writeText(block);
+    setToast({ kind: "message", text: "Copied selection.", tone: "success" });
+  };
+
+  const selectSpace = (spaceId: string) => {
+    setActiveSpaceId(spaceId);
+    setCenterView("space");
+    setInspector({ type: "space", spaceId });
+  };
+
+  const deleteSpace = async (spaceId: string) => {
+    await api.spacesDelete(spaceId);
+    if (activeSpaceId === spaceId) {
+      setActiveSpaceId(null);
+      setCenterView("scripture");
+      setInspector({ type: "none" });
+    }
+    setSpaces(await api.spacesList());
+    setToast({ kind: "message", text: "Space deleted.", tone: "default" });
+  };
+
+  const openCaptureInReader = async (item: SpaceItemDetail) => {
+    const v = item.verses[0];
+    if (!v) return;
+    setEditionId(v.edition_id);
+    setOsisId(v.osis_id);
+    setChapter(v.chapter);
+    setCenterView("scripture");
+    await loadChapter(v.edition_id, v.osis_id, v.chapter);
+    const keys = new Set(item.verses.map((x) => verseKey(x)));
+    setSelection(keys);
+    item.verses.forEach((x) => rememberSelectionText(verseKey(x), x.display_text));
+  };
+
+  return {
+    searchRef,
+    init,
+    loading,
+    error,
+    setError,
+    centerView,
+    setCenterView,
+    editionId,
+    changeEdition,
+    books,
+    bookLabel,
+    currentBookName,
+    osisId,
+    chapter,
+    chapterVerses,
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searching,
+    lastSearchQuery,
+    runSearch,
+    openHit,
+    spaces,
+    activeSpaceId,
+    spaceItems,
+    spaceTags,
+    tags,
+    selection,
+    selectionLabel,
+    selectedRefs,
+    selectionTexts,
+    anchorKey,
+    dragOverSpaceId,
+    setDragOverSpaceId,
+    inspector,
+    setInspector,
+    toast,
+    setToast,
+    createSpaceOpen,
+    setCreateSpaceOpen,
+    onVerseClick,
+    clearSelection,
+    startDragSelection,
+    addSelectionToSpace,
+    createSpace,
+    removeItem,
+    onDropSpace,
+    loadChapter,
+    changeBook,
+    changeChapter,
+    stepChapter,
+    copySelection,
+    selectSpace,
+    deleteSpace,
+    openCaptureInReader,
+    refreshSpaces,
+    setTags,
+    DND_MIME,
+  };
+}

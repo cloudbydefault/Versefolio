@@ -1,6 +1,7 @@
 export type ThemeMode = "system" | "light" | "dark";
 
-export type NavSection = "search" | "bible" | "spaces" | "tags";
+/** Primary center workspace modes */
+export type CenterView = "search" | "scripture" | "tags" | "about" | "space";
 
 export interface VerseRef {
   edition_id: string;
@@ -87,3 +88,6 @@ export function parseVerseKey(key: string): VerseRef | null {
 }
 
 export const DND_MIME = "application/vnd.versefolio.verse-refs+json";
+
+/** @deprecated use CenterView */
+export type NavSection = CenterView;

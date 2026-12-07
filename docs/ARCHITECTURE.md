@@ -17,7 +17,8 @@
 
 | Layer | Location | Responsibility |
 |-------|----------|----------------|
-| UI shell | `src/App.tsx` | Three-pane layout, themes, search, reader, Spaces, inspector |
+| UI shell | `src/components/shell/` | Three-pane layout (sidebar / workspace / inspector), design tokens, Spaces in sidebar |
+| Design system | `src/styles/`, `src/components/ui/` | CSS variables, shared controls, bundled Inter + Source Serif 4 |
 | API | `src/api/client.ts` | Tauri command bridge |
 | Commands | `src-tauri/src/commands/` | Narrow IPC surface |
 | Corpus DB | `src-tauri/src/db/scripture.rs` | Editions, verses, FTS5, reference-aware search |

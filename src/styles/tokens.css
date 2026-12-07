@@ -1,0 +1,86 @@
+:root {
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-scripture: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+
+  --transition-fast: 120ms ease;
+  --transition-ui: 180ms ease;
+
+  --titlebar-inset: 0px;
+}
+
+[data-theme="dark"] {
+  --color-canvas: #14181e;
+  --color-sidebar: #191e26;
+  --color-surface: #252b34;
+  --color-surface-hover: #2a313c;
+  --color-border: #303640;
+  --color-border-subtle: #282e38;
+
+  --color-text: #e1dfd8;
+  --color-text-secondary: #9ca5b1;
+  --color-text-tertiary: #6b7380;
+
+  --color-accent: #cdb482;
+  --color-accent-hover: #d9c495;
+  --color-accent-muted: rgba(205, 180, 130, 0.14);
+
+  --color-selection: rgba(205, 180, 130, 0.22);
+  --color-selection-border: rgba(205, 180, 130, 0.45);
+  --color-drop-target: rgba(205, 180, 130, 0.18);
+  --color-drop-target-border: #cdb482;
+
+  --color-focus-ring: rgba(205, 180, 130, 0.55);
+  --color-danger: #e57373;
+  --color-danger-muted: rgba(229, 115, 115, 0.12);
+  --color-success: #81c784;
+  --color-success-muted: rgba(129, 199, 132, 0.12);
+
+  --shadow-none: none;
+  --resize-handle: #303640;
+  --resize-handle-active: #cdb482;
+}
+
+[data-theme="light"] {
+  --color-canvas: #f5f3ef;
+  --color-sidebar: #ebe8e2;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f8f6f2;
+  --color-border: #d8d2c8;
+  --color-border-subtle: #e6e1d9;
+
+  --color-text: #1f242c;
+  --color-text-secondary: #5c6573;
+  --color-text-tertiary: #8a929e;
+
+  --color-accent: #9a7b3f;
+  --color-accent-hover: #876933;
+  --color-accent-muted: rgba(154, 123, 63, 0.1);
+
+  --color-selection: rgba(154, 123, 63, 0.16);
+  --color-selection-border: rgba(154, 123, 63, 0.35);
+  --color-drop-target: rgba(154, 123, 63, 0.1);
+  --color-drop-target-border: #9a7b3f;
+
+  --color-focus-ring: rgba(154, 123, 63, 0.45);
+  --color-danger: #b3261e;
+  --color-danger-muted: rgba(179, 38, 30, 0.08);
+  --color-success: #2e7d32;
+  --color-success-muted: rgba(46, 125, 50, 0.08);
+
+  --shadow-none: none;
+  --resize-handle: #d8d2c8;
+  --resize-handle-active: #9a7b3f;
+}
