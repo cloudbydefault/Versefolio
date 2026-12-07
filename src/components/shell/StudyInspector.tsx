@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import type { SpaceItemDetail, SpaceSummary } from "../../types";
 import { verseKey } from "../../types";
+import { TagChipEditor } from "../ui/TagChipEditor";
 import { Button, Input, Label, Textarea } from "../ui";
 
 type App = ReturnType<typeof useVersefolioApp>;
@@ -36,17 +37,12 @@ export function StudyInspector({
           <SpaceInspectorPanel
             space={inspectorSpace}
             tags={app.spaceTags}
-            onSave={async (name, note, tagsCsv) => {
+            allTags={app.tags.map((t) => t.name)}
+            onSave={async (name, note, tagList) => {
               const spaceId =
                 app.inspector.type === "space" ? app.inspector.spaceId : "";
               await api.spacesUpdate(spaceId, name, note);
-              await api.spacesSetTags(
-                spaceId,
-                tagsCsv
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean),
-              );
+              await api.spacesSetTags(spaceId, tagList);
               await app.refreshSpaces();
               app.setTags(await api.tagsList());
             }}
@@ -56,17 +52,12 @@ export function StudyInspector({
         {app.inspector.type === "item" && (
           <ItemInspectorPanel
             item={app.inspector.item}
-            onSave={async (note, tagsCsv) => {
+            allTags={app.tags.map((t) => t.name)}
+            onSave={async (note, tagList) => {
               const item = app.inspector.type === "item" ? app.inspector.item : null;
               if (!item) return;
               await api.spacesUpdateItemNote(item.id, note || null);
-              await api.itemSetTags(
-                item.id,
-                tagsCsv
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean),
-              );
+              await api.itemSetTags(item.id, tagList);
               await app.refreshSpaces();
               app.setTags(await api.tagsList());
             }}
@@ -135,20 +126,26 @@ function SelectionInspector({ app }: { app: App }) {
 function SpaceInspectorPanel({
   space,
   tags,
+  allTags,
   onSave,
 }: {
   space: SpaceSummary;
   tags: string[];
-  onSave: (name: string, note: string, tagsCsv: string) => Promise<void>;
+  allTags: string[];
+  onSave: (name: string, note: string, tagList: string[]) => Promise<void>;
 }) {
   const [name, setName] = useState(space.name);
   const [note, setNote] = useState(space.note ?? "");
-  const [tagsCsv, setTagsCsv] = useState(tags.join(", "));
+  const [tagList, setTagList] = useState(tags);
+  const dirty =
+    name !== space.name ||
+    note !== (space.note ?? "") ||
+    tagList.join("\0") !== tags.join("\0");
 
   useEffect(() => {
     setName(space.name);
     setNote(space.note ?? "");
-    setTagsCsv(tags.join(", "));
+    setTagList(tags);
   }, [space, tags]);
 
   return (
@@ -157,15 +154,15 @@ function SpaceInspectorPanel({
       <Input id="space-name" value={name} onChange={(e) => setName(e.target.value)} />
       <Label htmlFor="space-note">Note</Label>
       <Textarea id="space-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
-      <Label htmlFor="space-tags">Tags</Label>
-      <Input
-        id="space-tags"
-        value={tagsCsv}
-        placeholder="comma-separated"
-        onChange={(e) => setTagsCsv(e.target.value)}
-      />
-      <Button variant="primary" style={{ marginTop: 12 }} onClick={() => onSave(name, note, tagsCsv)}>
-        Save
+      <Label>Tags</Label>
+      <TagChipEditor value={tagList} suggestions={allTags} onChange={setTagList} />
+      <Button
+        variant="primary"
+        style={{ marginTop: 12 }}
+        disabled={!dirty}
+        onClick={() => onSave(name, note, tagList)}
+      >
+        {dirty ? "Save changes" : "Saved"}
       </Button>
     </FormBlock>
   );
@@ -173,32 +170,42 @@ function SpaceInspectorPanel({
 
 function ItemInspectorPanel({
   item,
+  allTags,
   onSave,
 }: {
   item: SpaceItemDetail;
-  onSave: (note: string, tagsCsv: string) => Promise<void>;
+  allTags: string[];
+  onSave: (note: string, tagList: string[]) => Promise<void>;
 }) {
   const [note, setNote] = useState(item.note ?? "");
-  const [tagsCsv, setTagsCsv] = useState(item.tags.join(", "));
+  const [tagList, setTagList] = useState(item.tags);
+  const dirty = note !== (item.note ?? "") || tagList.join("\0") !== item.tags.join("\0");
 
   useEffect(() => {
     setNote(item.note ?? "");
-    setTagsCsv(item.tags.join(", "));
+    setTagList(item.tags);
   }, [item]);
 
   return (
     <FormBlock title="Capture">
       {item.verses.map((v) => (
-        <p key={verseKey(v)} className="scripture-block" style={{ fontSize: 14, margin: "0 0 8px" }}>
-          {v.book_name} {v.chapter}:{v.verse}
-        </p>
+        <header key={verseKey(v)} className="capture-card__ref" style={{ marginBottom: 8 }}>
+          <strong>
+            {v.book_name} {v.chapter}:{v.verse}
+          </strong>
+        </header>
       ))}
       <Label htmlFor="item-note">Passage note</Label>
       <Textarea id="item-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
-      <Label htmlFor="item-tags">Tags</Label>
-      <Input id="item-tags" value={tagsCsv} onChange={(e) => setTagsCsv(e.target.value)} />
-      <Button variant="primary" style={{ marginTop: 12 }} onClick={() => onSave(note, tagsCsv)}>
-        Save
+      <Label>Tags</Label>
+      <TagChipEditor value={tagList} suggestions={allTags} onChange={setTagList} />
+      <Button
+        variant="primary"
+        style={{ marginTop: 12 }}
+        disabled={!dirty}
+        onClick={() => onSave(note, tagList)}
+      >
+        {dirty ? "Save changes" : "Saved"}
       </Button>
     </FormBlock>
   );

@@ -1,7 +1,7 @@
+use crate::corpus::activate::prepare_scripture_database;
 use crate::db::open_connection;
 use crate::db::scripture::{
-    corpus_label, fts5_available, is_demo_fixture, migrate_scripture, needs_seed,
-    seed_demo_corpus,
+    corpus_label, fts5_available, is_demo_fixture, migrate_scripture,
 };
 use crate::db::workspace::{get_setting, migrate_workspace, set_setting};
 use crate::error::AppResult;
@@ -17,6 +17,7 @@ pub struct AppState {
     pub scripture_path: PathBuf,
     pub workspace_path: PathBuf,
     pub fts5_available: bool,
+    pub corpus_upgrade_message: Option<String>,
 }
 
 impl AppState {
@@ -25,14 +26,21 @@ impl AppState {
             .path()
             .app_data_dir()
             .map_err(|e| crate::error::AppError::msg(e.to_string()))?;
+        std::fs::create_dir_all(&data_dir)?;
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");
 
+        let upgrade = prepare_scripture_database(app, &scripture_path, &workspace_path)?;
+        let upgrade_message = if upgrade.upgraded {
+            Some(upgrade.message)
+        } else if !upgrade.message.is_empty() {
+            Some(upgrade.message)
+        } else {
+            None
+        };
+
         let scripture = open_connection(&scripture_path)?;
         migrate_scripture(&scripture)?;
-        if needs_seed(&scripture)? {
-            seed_demo_corpus(&scripture)?;
-        }
         let fts = fts5_available(&scripture)?;
 
         let workspace = open_connection(&workspace_path)?;
@@ -47,6 +55,7 @@ impl AppState {
             scripture_path,
             workspace_path,
             fts5_available: fts,
+            corpus_upgrade_message: upgrade_message,
         })
     }
 
@@ -62,6 +71,7 @@ impl AppState {
             corpus_label: corpus_label(&scripture)?,
             is_demo_fixture: is_demo_fixture(&scripture)?,
             default_edition_id,
+            corpus_upgrade_message: self.corpus_upgrade_message.clone(),
         })
     }
 }

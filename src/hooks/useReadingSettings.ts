@@ -11,7 +11,7 @@ export const DEFAULT: ReadingSettings = {
   fontSize: 18,
   lineHeight: 1.7,
   verseSpacing: 0.5,
-  maxWidth: 42,
+  maxWidth: 72,
 };
 
 const KEY = "vf-reading-settings";

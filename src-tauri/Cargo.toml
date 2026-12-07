@@ -4,10 +4,19 @@ version = "0.1.0"
 description = "Versefolio — Scripture Research & Study Workspace"
 authors = ["Versefolio Contributors"]
 edition = "2021"
+default-run = "versefolio"
 
 [lib]
 name = "versefolio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "versefolio"
+path = "src/main.rs"
+
+[[bin]]
+name = "build_corpus"
+path = "src/bin/build_corpus.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -16,7 +25,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 sha2 = "0.10"

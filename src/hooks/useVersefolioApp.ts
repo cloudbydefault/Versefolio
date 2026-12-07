@@ -46,8 +46,12 @@ export function useVersefolioApp() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [searchTotal, setSearchTotal] = useState(0);
+  const [searchOffset, setSearchOffset] = useState(0);
+  const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
   const [searching, setSearching] = useState(false);
   const [lastSearchQuery, setLastSearchQuery] = useState("");
+  const searchReq = useRef(0);
 
   const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
@@ -96,10 +100,12 @@ export function useVersefolioApp() {
       const verses = await api.readChapter(ed, book, ch);
       setChapterVerses(verses);
       if (verses.length === 0) {
-        setError("Chapter not in the active demo corpus.");
+        setError("This chapter is not available in the active library.");
       } else {
         setError(null);
       }
+      const key = `last_read:${ed}`;
+      void api.settingsSet(key, JSON.stringify({ osis_id: book, chapter: ch }));
       return verses;
     },
     [],
@@ -119,7 +125,23 @@ export function useVersefolioApp() {
         setBooks(bookList);
         setSpaces(spaceList);
         setTags(tagList);
-        await loadChapter(status.default_edition_id, "John", 3);
+        let startBook = "John";
+        let startChapter = 3;
+        try {
+          const raw = await api.settingsGet(`last_read:${status.default_edition_id}`);
+          if (raw) {
+            const last = JSON.parse(raw) as { osis_id: string; chapter: number };
+            if (last.osis_id && last.chapter) {
+              startBook = last.osis_id;
+              startChapter = last.chapter;
+            }
+          }
+        } catch {
+          /* use default */
+        }
+        setOsisId(startBook);
+        setChapter(startChapter);
+        await loadChapter(status.default_edition_id, startBook, startChapter);
       } catch (e) {
         setError(String(e));
       } finally {
@@ -290,13 +312,20 @@ export function useVersefolioApp() {
     }
   };
 
-  const runSearch = async () => {
+  const runSearch = async (offset = 0, edition = editionId) => {
     if (!searchQuery.trim()) return;
+    const reqId = ++searchReq.current;
     setSearching(true);
     setError(null);
+    if (offset === 0) {
+      clearSelection();
+    }
     try {
-      const hits = await api.search(searchQuery, editionId);
-      setSearchResults(hits);
+      const page = await api.searchPage(searchQuery, edition, offset, 50);
+      if (reqId !== searchReq.current) return;
+      setSearchResults(page.hits);
+      setSearchTotal(page.total_estimate);
+      setSearchOffset(offset);
       setLastSearchQuery(searchQuery.trim());
       setCenterView("search");
     } catch (e) {
@@ -305,6 +334,21 @@ export function useVersefolioApp() {
       setSearching(false);
     }
   };
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchSuggestions([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      const reqId = ++searchReq.current;
+      void api.searchSuggest(q, editionId).then((s) => {
+        if (reqId === searchReq.current) setSearchSuggestions(s);
+      });
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [searchQuery, editionId]);
 
   const openHit = async (hit: SearchHit) => {
     setEditionId(hit.edition_id);
@@ -323,8 +367,7 @@ export function useVersefolioApp() {
     await api.settingsSet("default_edition_id", ed);
     await loadChapter(ed, osisId, chapter);
     if (centerView === "search" && lastSearchQuery) {
-      const hits = await api.search(lastSearchQuery, ed);
-      setSearchResults(hits);
+      void runSearch(searchOffset, ed);
     }
   };
 
@@ -337,12 +380,21 @@ export function useVersefolioApp() {
   const changeBook = async (book: string) => {
     setOsisId(book);
     clearSelection();
-    await loadChapter(editionId, book, chapter);
+    setChapter(1);
+    await loadChapter(editionId, book, 1);
+  };
+
+  const navigateTo = async (book: string, ch: number) => {
+    setOsisId(book);
+    setChapter(ch);
+    clearSelection();
+    await loadChapter(editionId, book, ch);
   };
 
   const stepChapter = async (delta: number) => {
-    const next = Math.max(1, chapter + delta);
-    await changeChapter(next);
+    const next = await api.navigateChapter(editionId, osisId, chapter, delta);
+    if (!next) return;
+    await navigateTo(next.osis_id, next.chapter);
   };
 
   const copySelection = async () => {
@@ -405,6 +457,9 @@ export function useVersefolioApp() {
     searchQuery,
     setSearchQuery,
     searchResults,
+    searchTotal,
+    searchOffset,
+    searchSuggestions,
     searching,
     lastSearchQuery,
     runSearch,
@@ -437,6 +492,7 @@ export function useVersefolioApp() {
     loadChapter,
     changeBook,
     changeChapter,
+    navigateTo,
     stepChapter,
     copySelection,
     selectSpace,

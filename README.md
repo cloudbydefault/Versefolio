@@ -1,6 +1,6 @@
 # Versefolio
 
-Local-first Scripture research workspace for macOS (Apple Silicon first). Milestone **0.1A** provides Search, Reader, and Spaces on a **demo fixture corpus** — not a complete Bible.
+Local-first Scripture research workspace for macOS (Apple Silicon first). Milestone **0.1B** ships a **full offline BSB + LSG 1910** corpus (USFM import), advanced search, safe upgrade from the demo seed, and UI corrections. The demo JSON fixture remains for tests and dev fallback.
 
 ## Prerequisites
 
@@ -19,6 +19,16 @@ npm install
 ```bash
 npm run tauri dev
 ```
+
+## Corpus build (required before release)
+
+Place USFM trees under `data/sources/usfm/` (see `docs/SOURCES.md`), then:
+
+```bash
+npm run build:corpus
+```
+
+This writes `src-tauri/resources/scripture.sqlite`, which release builds bundle into the app.
 
 ## Production build
 
@@ -40,7 +50,7 @@ npm run build
 
 After first launch, databases are stored separately:
 
-- `scripture.sqlite` — corpus (rebuildable; demo seed in 0.1A)
+- `scripture.sqlite` — corpus (bundled full Bible on install; demo only if no bundle)
 - `workspace.sqlite` — your Spaces, notes, tags
 
 Paths are shown in the in-app demo banner via `get_init_status` (application data directory).
@@ -51,6 +61,7 @@ Paths are shown in the in-app demo banner via `get_init_status` (application dat
 - Sources and licensing: `docs/SOURCES.md`
 - Architecture: `docs/ARCHITECTURE.md`
 - Migrations: `docs/MIGRATIONS.md`
+- Milestone 0.1B report: `docs/MILESTONE-0.1B.md`
 
 ## Manual smoke checklist (macOS)
 

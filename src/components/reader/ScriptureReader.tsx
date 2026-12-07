@@ -24,7 +24,7 @@ export function ScriptureReader({
     return (
       <div className="vf-empty">
         <p className="vf-empty__title">Chapter unavailable</p>
-        <p>This chapter is not in the demo fixture. Full library import arrives in milestone 0.1B.</p>
+        <p>This chapter is not available in the active library edition.</p>
       </div>
     );
   }
@@ -40,7 +40,7 @@ export function ScriptureReader({
         }}
       >
         <p className="reader-heading">{bookTitle}</p>
-        <h1 className="reader-title">Chapter {chapter}</h1>
+        <h1 className="reader-title reader-title--chapter">Chapter {chapter}</h1>
         {verses.map((v) => {
           const key = verseKey({ edition_id: editionId, osis_id: v.osis_id, chapter: v.chapter, verse: v.verse });
           const dir = detectScriptDirection(v.display_text);

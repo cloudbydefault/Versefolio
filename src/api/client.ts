@@ -2,8 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInitStatus,
   BookInfo,
+  ChapterMeta,
   EditionInfo,
+  LibraryDiagnostics,
   SearchHit,
+  SearchPageResult,
   SpaceItemDetail,
   SpaceSummary,
   TagInfo,
@@ -27,6 +30,35 @@ export const api = {
       editionId: editionId ?? null,
       limit: 50,
     }),
+  searchPage: (query: string, editionId?: string, offset = 0, limit = 50) =>
+    invoke<SearchPageResult>("search_verses_page", {
+      query,
+      editionId: editionId ?? null,
+      offset,
+      limit,
+    }),
+  searchSuggest: (prefix: string, editionId?: string) =>
+    invoke<string[]>("search_suggest", {
+      prefix,
+      editionId: editionId ?? null,
+      limit: 12,
+    }),
+  getBookChapters: (editionId: string, osisId: string) =>
+    invoke<ChapterMeta[]>("get_book_chapters", { editionId, osisId }),
+  navigateChapter: (
+    editionId: string,
+    osisId: string,
+    chapter: number,
+    delta: number,
+  ) =>
+    invoke<{ osis_id: string; chapter: number } | null>("navigate_chapter", {
+      editionId,
+      osisId,
+      chapter,
+      delta,
+    }),
+  libraryDiagnostics: () =>
+    invoke<LibraryDiagnostics>("get_library_diagnostics"),
   spacesList: () => invoke<SpaceSummary[]>("spaces_list"),
   spacesCreate: (name: string, note?: string) =>
     invoke<SpaceSummary>("spaces_create", { name, note: note ?? null }),

@@ -1,97 +1,14 @@
 use crate::corpus::fixture::FixtureCorpus;
+use crate::db::scripture_schema::SCRIPTURE_SCHEMA_VERSION;
+pub use crate::db::scripture_schema::{
+    ensure_schema_v2, fts5_available, migrate_scripture, ImportStats, CORPUS_PARSER_VERSION,
+    rebuild_search_indexes,
+};
 use crate::error::{AppError, AppResult};
 use crate::models::{BookInfo, EditionInfo, SearchHit, VerseDetail};
-use crate::reference::parser::{load_alias_map, parse_reference};
-use crate::search::normalize::{normalize_latin, search_key_from_display};
+use crate::search::normalize::search_key_from_display;
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
-
-pub const SCRIPTURE_SCHEMA_VERSION: i64 = 1;
-
-pub fn migrate_scripture(conn: &Connection) -> AppResult<()> {
-    conn.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS schema_meta (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS editions (
-            id TEXT PRIMARY KEY,
-            label TEXT NOT NULL,
-            language TEXT NOT NULL,
-            versification TEXT NOT NULL,
-            license_note TEXT NOT NULL,
-            source_url TEXT
-        );
-        CREATE TABLE IF NOT EXISTS books (
-            osis_id TEXT PRIMARY KEY,
-            name_en TEXT NOT NULL,
-            name_fr TEXT NOT NULL,
-            testament TEXT NOT NULL,
-            order_index INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS book_aliases (
-            alias TEXT NOT NULL,
-            osis_id TEXT NOT NULL REFERENCES books(osis_id),
-            language TEXT NOT NULL,
-            PRIMARY KEY (alias, language)
-        );
-        CREATE TABLE IF NOT EXISTS verses (
-            id INTEGER PRIMARY KEY,
-            edition_id TEXT NOT NULL REFERENCES editions(id),
-            osis_id TEXT NOT NULL REFERENCES books(osis_id),
-            chapter INTEGER NOT NULL,
-            verse INTEGER NOT NULL,
-            source_ref TEXT NOT NULL,
-            display_text TEXT NOT NULL,
-            search_text TEXT NOT NULL,
-            UNIQUE (edition_id, osis_id, chapter, verse)
-        );
-        CREATE TABLE IF NOT EXISTS import_manifest (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            label TEXT NOT NULL,
-            is_demo_fixture INTEGER NOT NULL,
-            fixture_sha256 TEXT NOT NULL,
-            imported_at TEXT NOT NULL
-        );
-        ",
-    )?;
-    ensure_fts(conn)?;
-    Ok(())
-}
-
-fn ensure_fts(conn: &Connection) -> AppResult<()> {
-    let fts_ok: bool = conn.query_row(
-        "SELECT sqlite_compileoption_used('ENABLE_FTS5')",
-        [],
-        |row| row.get(0),
-    )?;
-    if fts_ok {
-        conn.execute_batch(
-            "
-            CREATE VIRTUAL TABLE IF NOT EXISTS verses_fts USING fts5(
-                search_text,
-                display_text,
-                edition_id UNINDEXED,
-                osis_id UNINDEXED,
-                chapter UNINDEXED,
-                verse UNINDEXED,
-                tokenize='unicode61'
-            );
-            ",
-        )?;
-    }
-    Ok(())
-}
-
-pub fn fts5_available(conn: &Connection) -> AppResult<bool> {
-    conn.query_row(
-        "SELECT sqlite_compileoption_used('ENABLE_FTS5')",
-        [],
-        |row| row.get(0),
-    )
-    .map_err(Into::into)
-}
 
 pub fn needs_seed(conn: &Connection) -> AppResult<bool> {
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM verses", [], |row| row.get(0))?;
@@ -151,14 +68,16 @@ pub fn seed_from_fixture(conn: &Connection, fixture: &FixtureCorpus) -> AppResul
             verse.osis_id, verse.chapter, verse.verse
         );
         let search_text = search_key_from_display(&verse.display_text);
+        let label = verse.verse.to_string();
         tx.execute(
-            "INSERT INTO verses (edition_id, osis_id, chapter, verse, source_ref, display_text, search_text)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO verses (edition_id, osis_id, chapter, verse, verse_label, source_ref, display_text, search_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 verse.edition_id,
                 verse.osis_id,
                 verse.chapter,
                 verse.verse,
+                label,
                 source_ref,
                 verse.display_text,
                 search_text
@@ -234,9 +153,12 @@ pub fn get_chapter(
     chapter: u32,
 ) -> AppResult<Vec<VerseDetail>> {
     let mut stmt = conn.prepare(
-        "SELECT v.edition_id, v.osis_id, b.name_en, v.chapter, v.verse, v.display_text
+        "SELECT v.edition_id, v.osis_id,
+                CASE WHEN e.language = 'fr' THEN b.name_fr ELSE b.name_en END,
+                v.chapter, v.verse, v.display_text
          FROM verses v
          JOIN books b ON b.osis_id = v.osis_id
+         JOIN editions e ON e.id = v.edition_id
          WHERE v.edition_id = ?1 AND v.osis_id = ?2 AND v.chapter = ?3
          ORDER BY v.verse",
     )?;
@@ -259,154 +181,72 @@ pub fn search_text(
     edition_id: Option<&str>,
     limit: u32,
 ) -> AppResult<Vec<SearchHit>> {
-    let q = query.trim();
-    if q.is_empty() {
-        return Ok(vec![]);
-    }
-    let aliases = load_alias_map(conn)?;
-    if let Some(parsed) = parse_reference(q, &aliases) {
-        let mut hits = Vec::new();
-        let editions: Vec<String> = if let Some(ed) = edition_id {
-            vec![ed.to_string()]
-        } else {
-            list_editions(conn)?
-                .into_iter()
-                .map(|e| e.id)
-                .collect()
-        };
-        for ed in editions {
-            for verse in parsed.verse_start..=parsed.verse_end {
-                if let Some(hit) = get_verse_hit(conn, &ed, &parsed.osis_id, parsed.chapter, verse)? {
-                    hits.push(SearchHit {
-                        match_mode: "reference".into(),
-                        rank: 0.0,
-                        ..hit
-                    });
-                }
-            }
-        }
-        return Ok(hits);
-    }
-
-    let norm = normalize_latin(q);
-    let like_prefix = format!("{norm}%");
-    let mut hits = Vec::new();
-
-    if fts5_available(conn)? && norm.len() >= 3 {
-        let mut sql = String::from(
-            "SELECT v.edition_id, v.osis_id, b.name_en, v.chapter, v.verse, v.display_text,
-                    bm25(verses_fts) AS rank
-             FROM verses_fts
-             JOIN verses v ON v.edition_id = verses_fts.edition_id
-               AND v.osis_id = verses_fts.osis_id
-               AND v.chapter = verses_fts.chapter
-               AND v.verse = verses_fts.verse
-             JOIN books b ON b.osis_id = v.osis_id
-             WHERE verses_fts MATCH ?1",
-        );
-        let fts_query = format!("\"{norm}\"*");
-        if let Some(ed) = edition_id {
-            sql.push_str(" AND v.edition_id = ?2 ORDER BY rank LIMIT ?3");
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![fts_query, ed, limit], map_search_row_fts)?;
-            hits.extend(rows.filter_map(|r| r.ok()));
-        } else {
-            sql.push_str(" ORDER BY rank LIMIT ?2");
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![fts_query, limit], map_search_row_fts)?;
-            hits.extend(rows.filter_map(|r| r.ok()));
-        }
-        for h in &mut hits {
-            h.match_mode = "prefix".into();
-        }
-    }
-
-    if hits.is_empty() {
-        let mut sql = String::from(
-            "SELECT v.edition_id, v.osis_id, b.name_en, v.chapter, v.verse, v.display_text
-             FROM verses v
-             JOIN books b ON b.osis_id = v.osis_id
-             WHERE v.search_text LIKE ?1",
-        );
-        if let Some(ed) = edition_id {
-            sql.push_str(" AND v.edition_id = ?2 ORDER BY v.osis_id, v.chapter, v.verse LIMIT ?3");
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![like_prefix, ed, limit], map_search_row_exact)?;
-            hits.extend(rows.filter_map(|r| r.ok()));
-        } else {
-            sql.push_str(" ORDER BY v.osis_id, v.chapter, v.verse LIMIT ?2");
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![like_prefix, limit], map_search_row_exact)?;
-            hits.extend(rows.filter_map(|r| r.ok()));
-        }
-        for h in &mut hits {
-            if h.match_mode.is_empty() {
-                h.match_mode = if norm.len() < 3 {
-                    "prefix-short".into()
-                } else {
-                    "prefix".into()
-                };
-            }
-        }
-    }
-
-  Ok(hits)
-}
-
-fn map_search_row_fts(row: &rusqlite::Row<'_>) -> rusqlite::Result<SearchHit> {
-    Ok(SearchHit {
-        edition_id: row.get(0)?,
-        osis_id: row.get(1)?,
-        book_name: row.get(2)?,
-        chapter: row.get(3)?,
-        verse: row.get(4)?,
-        display_text: row.get(5)?,
-        rank: row.get(6)?,
-        match_mode: String::new(),
-    })
-}
-
-fn map_search_row_exact(row: &rusqlite::Row<'_>) -> rusqlite::Result<SearchHit> {
-    Ok(SearchHit {
-        edition_id: row.get(0)?,
-        osis_id: row.get(1)?,
-        book_name: row.get(2)?,
-        chapter: row.get(3)?,
-        verse: row.get(4)?,
-        display_text: row.get(5)?,
-        rank: 0.0,
-        match_mode: String::new(),
-    })
-}
-
-fn get_verse_hit(
-    conn: &Connection,
-    edition_id: &str,
-    osis_id: &str,
-    chapter: u32,
-    verse: u32,
-) -> AppResult<Option<SearchHit>> {
-    let mut stmt = conn.prepare(
-        "SELECT v.edition_id, v.osis_id, b.name_en, v.chapter, v.verse, v.display_text
-         FROM verses v
-         JOIN books b ON b.osis_id = v.osis_id
-         WHERE v.edition_id = ?1 AND v.osis_id = ?2 AND v.chapter = ?3 AND v.verse = ?4",
+    use crate::search::engine::{search, SearchOptions, SearchSort};
+    let page = search(
+        conn,
+        query,
+        SearchOptions {
+            edition_id,
+            limit,
+            sort: SearchSort::Relevance,
+            ..Default::default()
+        },
     )?;
-    let mut rows = stmt.query(params![edition_id, osis_id, chapter, verse])?;
-    if let Some(row) = rows.next()? {
-        Ok(Some(SearchHit {
-            edition_id: row.get(0)?,
-            osis_id: row.get(1)?,
-            book_name: row.get(2)?,
-            chapter: row.get(3)?,
-            verse: row.get(4)?,
-            display_text: row.get(5)?,
-            rank: 0.0,
-            match_mode: "reference".into(),
-        }))
-    } else {
-        Ok(None)
-    }
+    Ok(page.hits)
+}
+
+pub fn search_page(
+    conn: &Connection,
+    query: &str,
+    edition_id: Option<&str>,
+    offset: u32,
+    limit: u32,
+) -> AppResult<crate::search::engine::SearchPage> {
+    use crate::search::engine::{search, SearchOptions, SearchSort};
+    search(
+        conn,
+        query,
+        SearchOptions {
+            edition_id,
+            offset,
+            limit,
+            sort: SearchSort::Relevance,
+            ..Default::default()
+        },
+    )
+}
+
+pub fn library_diagnostics(conn: &Connection) -> AppResult<crate::models::LibraryDiagnostics> {
+    let editions = library_stats(conn)?
+        .into_iter()
+        .map(|(edition_id, verse_count, book_count, chapter_count)| {
+            crate::models::EditionStats {
+                edition_id,
+                verse_count,
+                book_count,
+                chapter_count,
+            }
+        })
+        .collect();
+    let parser_version: Option<String> = conn
+        .query_row(
+            "SELECT parser_version FROM import_manifest WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    let source_zip_note: Option<String> = conn
+        .query_row(
+            "SELECT value FROM schema_meta WHERE key = 'source_zip_note'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    Ok(crate::models::LibraryDiagnostics {
+        editions,
+        parser_version,
+        source_zip_note,
+    })
 }
 
 pub fn corpus_label(conn: &Connection) -> AppResult<String> {
@@ -418,6 +258,114 @@ pub fn corpus_label(conn: &Connection) -> AppResult<String> {
         )
         .ok();
     Ok(label.unwrap_or_else(|| "Unseeded corpus".into()))
+}
+
+pub fn validate_full_corpus(conn: &Connection) -> AppResult<()> {
+    for (ed, expected_books) in [("BSB", 66usize), ("LSG1910", 66)] {
+        let books: i64 = conn.query_row(
+            "SELECT COUNT(DISTINCT osis_id) FROM verses WHERE edition_id = ?1",
+            params![ed],
+            |r| r.get(0),
+        )?;
+        if books as usize != expected_books {
+            return Err(AppError::msg(format!(
+                "Validation failed: {ed} has {books} books, expected {expected_books}"
+            )));
+        }
+    }
+    let is_demo: i64 = conn.query_row(
+        "SELECT is_demo_fixture FROM import_manifest WHERE id = 1",
+        [],
+        |r| r.get(0),
+    )?;
+    if is_demo == 1 {
+        return Err(AppError::msg("Bundled corpus is still marked as demo fixture"));
+    }
+    Ok(())
+}
+
+pub fn library_stats(conn: &Connection) -> AppResult<Vec<(String, u64, u64, u64)>> {
+    let mut stmt = conn.prepare(
+        "SELECT edition_id,
+                COUNT(*) AS verses,
+                COUNT(DISTINCT osis_id) AS books,
+                COUNT(DISTINCT osis_id || ':' || chapter) AS chapters
+         FROM verses GROUP BY edition_id ORDER BY edition_id",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, u64>(1)?,
+            row.get::<_, u64>(2)?,
+            row.get::<_, u64>(3)?,
+        ))
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn get_chapter_meta(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+) -> AppResult<Vec<(u32, u32)>> {
+    let mut stmt = conn.prepare(
+        "SELECT chapter, verse_count FROM chapter_index
+         WHERE edition_id = ?1 AND osis_id = ?2
+         ORDER BY chapter",
+    )?;
+    let rows = stmt.query_map(params![edition_id, osis_id], |row| {
+        Ok((row.get::<_, u32>(0)?, row.get::<_, u32>(1)?))
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn resolve_neighbor_chapter(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+    delta: i32,
+) -> AppResult<Option<(String, u32)>> {
+    if delta == 0 {
+        return Ok(Some((osis_id.to_string(), chapter)));
+    }
+    let books = list_books(conn)?;
+    let order: Vec<String> = books.iter().map(|b| b.osis_id.clone()).collect();
+    let Some(mut book_idx) = order.iter().position(|b| b == osis_id) else {
+        return Ok(None);
+    };
+    let mut ch = chapter;
+
+    if delta > 0 {
+        let mut remaining = delta;
+        loop {
+            let chapters = get_chapter_meta(conn, edition_id, &order[book_idx])?;
+            let max_ch = chapters.last().map(|c| c.0).unwrap_or(0);
+            if ch + remaining as u32 <= max_ch {
+                return Ok(Some((order[book_idx].clone(), ch + remaining as u32)));
+            }
+            remaining -= (max_ch - ch) as i32;
+            if book_idx + 1 >= order.len() {
+                return Ok(None);
+            }
+            book_idx += 1;
+            ch = 0;
+        }
+    } else {
+        let mut remaining = -delta;
+        loop {
+            if ch as i32 > remaining {
+                return Ok(Some((order[book_idx].clone(), ch - remaining as u32)));
+            }
+            remaining -= ch as i32;
+            if book_idx == 0 {
+                return Ok(None);
+            }
+            book_idx -= 1;
+            let chapters = get_chapter_meta(conn, edition_id, &order[book_idx])?;
+            ch = chapters.last().map(|c| c.0).unwrap_or(1);
+        }
+    }
 }
 
 pub fn is_demo_fixture(conn: &Connection) -> AppResult<bool> {
@@ -446,7 +394,7 @@ pub fn verse_display(
     )
     .map_err(|e| match e {
         rusqlite::Error::QueryReturnedNoRows => {
-            AppError::msg("Verse not found in fixture corpus")
+            AppError::msg("Verse not found in active corpus")
         }
         other => other.into(),
     })

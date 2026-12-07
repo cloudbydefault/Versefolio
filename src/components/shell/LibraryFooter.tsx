@@ -14,9 +14,13 @@ export function LibraryFooter({
 }) {
   return (
     <footer className="sidebar__footer">
-      {init?.is_demo_fixture && (
+      {init?.is_demo_fixture ? (
         <div className="vf-badge vf-badge--demo" style={{ marginBottom: 8, width: "100%" }}>
           Demo corpus — incomplete
+        </div>
+      ) : (
+        <div className="vf-badge vf-badge--success" style={{ marginBottom: 8, width: "100%" }}>
+          Offline library · BSB & LSG
         </div>
       )}
       <button
@@ -42,7 +46,7 @@ export function LibraryFooter({
       </Select>
       {init && (
         <p style={{ margin: "8px 0 0", fontSize: 11, color: "var(--color-text-tertiary)", lineHeight: 1.4 }}>
-          FTS5 {init.fts5_available ? "on" : "off"} · {init.is_demo_fixture ? "Fixture" : "Imported"}
+          {init.is_demo_fixture ? "Fixture" : "Full corpus"} · FTS5 {init.fts5_available ? "on" : "off"}
         </p>
       )}
     </footer>

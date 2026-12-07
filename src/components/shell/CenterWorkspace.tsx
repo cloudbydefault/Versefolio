@@ -8,6 +8,7 @@ import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { verseKey } from "../../types";
 import { useReadingSettings } from "../../hooks/useReadingSettings";
 import { highlightLatinText } from "../../lib/highlight";
+import { BookChapterPopover } from "../reader/BookChapterPopover";
 import { ScriptureReader } from "../reader/ScriptureReader";
 import { SelectionToolbar } from "../reader/SelectionToolbar";
 import { Button, Input, Label, Select } from "../ui";
@@ -51,25 +52,13 @@ export function CenterWorkspace({ app }: { app: App }) {
             <Button variant="ghost" size="icon" aria-label="Previous chapter" onClick={() => void app.stepChapter(-1)}>
               <ChevronLeft size={16} />
             </Button>
-            <Select
-              aria-label="Book"
-              value={app.osisId}
-              onChange={(e) => void app.changeBook(e.target.value)}
-              style={{ width: "auto", minWidth: 120 }}
-            >
-              {app.books.map((b) => (
-                <option key={b.osis_id} value={b.osis_id}>
-                  {app.bookLabel(b)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              type="number"
-              aria-label="Chapter number"
-              min={1}
-              value={app.chapter}
-              onChange={(e) => void app.changeChapter(Number(e.target.value) || 1)}
-              style={{ width: 64 }}
+            <BookChapterPopover
+              editionId={app.editionId}
+              books={app.books}
+              bookLabel={app.bookLabel}
+              osisId={app.osisId}
+              chapter={app.chapter}
+              onSelect={(book, ch) => void app.navigateTo(book, ch)}
             />
             <Button variant="ghost" size="icon" aria-label="Next chapter" onClick={() => void app.stepChapter(1)}>
               <ChevronRight size={16} />
@@ -132,8 +121,8 @@ export function CenterWorkspace({ app }: { app: App }) {
           <Label>Reading width ({settings.maxWidth}ch)</Label>
           <input
             type="range"
-            min={36}
-            max={72}
+            min={52}
+            max={88}
             value={settings.maxWidth}
             onChange={(e) => setSettings({ ...settings, maxWidth: Number(e.target.value) })}
           />
@@ -203,36 +192,56 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
   return (
     <>
       <div className="search-hero">
-        <Input
-          ref={app.searchRef}
-          className="search-hero__input"
-          type="search"
-          placeholder="Search words or type a reference — John 3:16, loved"
-          aria-label="Search Scripture"
-          value={app.searchQuery}
-          onChange={(e) => app.setSearchQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void app.runSearch()}
-        />
+        <div className="search-hero__input-wrap">
+          <Input
+            ref={app.searchRef}
+            className="search-hero__input"
+            type="search"
+            placeholder="Search words or type a reference — John 3:16, foi AND amour"
+            aria-label="Search Scripture"
+            value={app.searchQuery}
+            onChange={(e) => app.setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void app.runSearch();
+            }}
+            role="combobox"
+            aria-expanded={app.searchSuggestions.length > 0}
+            aria-autocomplete="list"
+          />
+          {app.searchSuggestions.length > 0 && (
+            <ul className="search-suggestions" role="listbox">
+              {app.searchSuggestions.map((s) => (
+                <li key={s}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      app.setSearchQuery(s);
+                      void app.runSearch();
+                    }}
+                  >
+                    {s}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="search-meta">
           <Button variant="primary" onClick={() => void app.runSearch()} disabled={app.searching}>
             {app.searching ? "Searching…" : "Search"}
           </Button>
           <span>{editionLabel}</span>
-          {app.searchResults.length > 0 && app.lastSearchQuery && (
+          {app.lastSearchQuery && (
             <span>
-              {app.searchResults.length} result{app.searchResults.length === 1 ? "" : "s"} for “
-              {app.lastSearchQuery}”
+              {app.searchTotal} result{app.searchTotal === 1 ? "" : "s"} for “{app.lastSearchQuery}”
             </span>
           )}
-        </div>
-        <div className="search-filters-placeholder" aria-hidden="false">
-          Suggestions, testament filters, and edition-wide search ship in milestone 0.1B.
         </div>
       </div>
       {app.searchResults.length === 0 ? (
         <div className="vf-empty">
-          <p className="vf-empty__title">Search the demo corpus</p>
-          <p>Try a reference like John 3:16 or a prefix like “lov”.</p>
+          <p className="vf-empty__title">Search the library</p>
+          <p>Try John 3:16, 2 Rois 6:15-17, &quot;ne crains point&quot;, or foi AND amour.</p>
         </div>
       ) : (
         <ul className="search-results" style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -275,6 +284,13 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
           })}
         </ul>
       )}
+      {app.searchTotal > app.searchResults.length + app.searchOffset && (
+        <div style={{ textAlign: "center", padding: 16 }}>
+          <Button variant="ghost" onClick={() => void app.runSearch(app.searchOffset + 50)}>
+            Load more results
+          </Button>
+        </div>
+      )}
       <SelectionToolbar
         count={app.selectedRefs.length}
         label={app.selectionLabel}
@@ -315,14 +331,32 @@ function SpaceCapturesView({ app }: { app: App }) {
         app.spaceItems.map((item) => (
           <article key={item.id} className="capture-card">
             {item.verses.map((v) => (
-              <p key={verseKey(v)} className="scripture-block" style={{ margin: "0 0 8px" }}>
-                <strong>
-                  {v.book_name} {v.chapter}:{v.verse}
-                </strong>{" "}
-                {v.display_text}
-              </p>
+              <hgroup
+                key={verseKey(v)}
+                className={`capture-card__block ${v.text_unresolved ? "capture-card__block--unresolved" : ""}`}
+              >
+                <header className="capture-card__ref">
+                  <h3>
+                    {v.book_name} {v.chapter}:{v.verse}
+                  </h3>
+                  <span className="capture-card__edition">
+                    {v.edition_id === "LSG1910" ? "LSG 1910" : "BSB"}
+                  </span>
+                </header>
+                <p className="capture-card__text scripture-block">{v.display_text}</p>
+              </hgroup>
             ))}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {item.note && <p className="capture-card__note">{item.note}</p>}
+            {item.tags.length > 0 && (
+              <div className="capture-card__tags">
+                {item.tags.map((t) => (
+                  <span key={t} className="vf-chip">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="capture-card__actions">
               <Button variant="ghost" size="sm" onClick={() => void app.openCaptureInReader(item)}>
                 Open in reader
               </Button>

@@ -1,12 +1,16 @@
-use crate::db::scripture::{get_chapter, list_books, list_editions, search_text};
+use crate::db::scripture::{
+    get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
+    resolve_neighbor_chapter, search_page, search_text,
+};
+use crate::search::engine::search_suggestions;
 use crate::db::workspace::{
     add_space_item, create_space, delete_space, list_space_items, list_spaces, list_tags,
     remove_space_item, restore_space_item, set_item_tags, set_space_tags, space_tags,
     update_space, update_space_item_note, get_setting, set_setting,
 };
 use crate::models::{
-    AppInitStatus, BookInfo, EditionInfo, SearchHit, SpaceItemDetail, SpaceSummary, TagInfo,
-    VerseDetail, VerseRef,
+    AppInitStatus, BookInfo, ChapterMeta, ChapterNavResult, EditionInfo, LibraryDiagnostics,
+    SearchHit, SearchPageResult, SpaceItemDetail, SpaceSummary, TagInfo, VerseDetail, VerseRef,
 };
 use crate::state::AppState;
 use tauri::State;
@@ -37,6 +41,88 @@ pub fn read_chapter(
 ) -> Result<Vec<VerseDetail>, String> {
     let conn = state.scripture.lock().unwrap();
     get_chapter(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn search_verses_page(
+    query: String,
+    edition_id: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<SearchPageResult, String> {
+    let conn = state.scripture.lock().unwrap();
+    let page = search_page(
+        &conn,
+        &query,
+        edition_id.as_deref(),
+        offset.unwrap_or(0),
+        limit.unwrap_or(50),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(SearchPageResult {
+        hits: page.hits,
+        total_estimate: page.total_estimate,
+        match_terms: page.match_terms,
+    })
+}
+
+#[tauri::command]
+pub fn search_suggest(
+    prefix: String,
+    edition_id: Option<String>,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let conn = state.scripture.lock().unwrap();
+    search_suggestions(
+        &conn,
+        &prefix,
+        edition_id.as_deref(),
+        limit.unwrap_or(12),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_book_chapters(
+    edition_id: String,
+    osis_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ChapterMeta>, String> {
+    let conn = state.scripture.lock().unwrap();
+    Ok(get_chapter_meta(&conn, &edition_id, &osis_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(ch, count)| ChapterMeta {
+            chapter: ch,
+            verse_count: count,
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn navigate_chapter(
+    edition_id: String,
+    osis_id: String,
+    chapter: u32,
+    delta: i32,
+    state: State<'_, AppState>,
+) -> Result<Option<ChapterNavResult>, String> {
+    let conn = state.scripture.lock().unwrap();
+    let next = resolve_neighbor_chapter(&conn, &edition_id, &osis_id, chapter, delta)
+        .map_err(|e| e.to_string())?;
+    Ok(next.map(|(book, ch)| ChapterNavResult {
+        osis_id: book,
+        chapter: ch,
+        chapters: vec![],
+    }))
+}
+
+#[tauri::command]
+pub fn get_library_diagnostics(state: State<'_, AppState>) -> Result<LibraryDiagnostics, String> {
+    let conn = state.scripture.lock().unwrap();
+    library_diagnostics(&conn).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

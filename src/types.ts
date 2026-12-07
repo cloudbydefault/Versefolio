@@ -43,7 +43,9 @@ export interface SpaceSummary {
   updated_at: string;
 }
 
-export interface SpaceItemVerse extends VerseDetail {}
+export interface SpaceItemVerse extends VerseDetail {
+  text_unresolved?: boolean;
+}
 
 export interface SpaceItemDetail {
   id: string;
@@ -67,6 +69,29 @@ export interface AppInitStatus {
   corpus_label: string;
   is_demo_fixture: boolean;
   default_edition_id: string;
+  corpus_upgrade_message?: string | null;
+}
+
+export interface SearchPageResult {
+  hits: SearchHit[];
+  total_estimate: number;
+  match_terms: string[];
+}
+
+export interface ChapterMeta {
+  chapter: number;
+  verse_count: number;
+}
+
+export interface LibraryDiagnostics {
+  editions: {
+    edition_id: string;
+    verse_count: number;
+    book_count: number;
+    chapter_count: number;
+  }[];
+  parser_version: string | null;
+  source_zip_note: string | null;
 }
 
 export function verseKey(ref: VerseRef): string {

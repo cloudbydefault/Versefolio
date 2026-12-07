@@ -1,10 +1,11 @@
 mod commands;
 mod corpus;
-mod db;
+pub mod db;
 mod error;
-mod models;
-mod reference;
-mod search;
+pub mod import;
+pub mod models;
+pub mod reference;
+pub mod search;
 mod state;
 
 use state::AppState;
@@ -24,6 +25,11 @@ pub fn run() {
             commands::get_books,
             commands::read_chapter,
             commands::search_verses,
+            commands::search_verses_page,
+            commands::search_suggest,
+            commands::get_book_chapters,
+            commands::navigate_chapter,
+            commands::get_library_diagnostics,
             commands::spaces_list,
             commands::spaces_create,
             commands::spaces_update,

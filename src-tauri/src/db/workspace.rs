@@ -10,6 +10,14 @@ use std::hash::{Hash, Hasher};
 
 pub const WORKSPACE_SCHEMA_VERSION: i64 = 1;
 
+pub fn backup_workspace_db(workspace_path: &std::path::Path) -> AppResult<std::path::PathBuf> {
+    use crate::db::sqlite_file_backup;
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+    let backup = workspace_path.with_extension(format!("sqlite.backup-{stamp}"));
+    sqlite_file_backup(workspace_path, &backup).map_err(AppError::from)?;
+    Ok(backup)
+}
+
 pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
         "
@@ -160,12 +168,20 @@ fn load_item_verses(
         let osis_id: String = row.get(1)?;
         let chapter: u32 = row.get(2)?;
         let verse: u32 = row.get(3)?;
-        let display_text = verse_display(scripture, &edition_id, &osis_id, chapter, verse)
-            .unwrap_or_else(|_| "[verse unavailable in fixture]".into());
+        let resolved = verse_display(scripture, &edition_id, &osis_id, chapter, verse);
+        let text_unresolved = resolved.is_err();
+        let display_text = resolved.unwrap_or_else(|_| {
+            format!(
+                "[Reference unresolved: {osis_id} {chapter}:{verse} ({edition_id})]"
+            )
+        });
         let book_name = scripture
             .query_row(
-                "SELECT name_en FROM books WHERE osis_id = ?1",
-                params![osis_id],
+                "SELECT CASE WHEN e.language = 'fr' THEN b.name_fr ELSE b.name_en END
+                 FROM books b
+                 JOIN editions e ON e.id = ?1
+                 WHERE b.osis_id = ?2",
+                params![edition_id, osis_id],
                 |r| r.get::<_, String>(0),
             )
             .unwrap_or(osis_id.clone());
@@ -176,6 +192,7 @@ fn load_item_verses(
             chapter,
             verse,
             display_text,
+            text_unresolved,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)

@@ -109,6 +109,12 @@
   color: var(--color-text);
 }
 
+.vf-badge--success {
+  color: var(--color-success);
+  background: var(--color-success-muted);
+  border-color: color-mix(in srgb, var(--color-success) 35%, transparent);
+}
+
 .vf-badge--match {
   text-transform: uppercase;
   letter-spacing: 0.04em;

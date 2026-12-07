@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build:corpus && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -35,6 +35,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../fixtures/corpus/demo-verses.json"]
+    "resources": [
+      "resources/scripture.sqlite",
+      "../fixtures/corpus/demo-verses.json"
+    ]
   }
 }

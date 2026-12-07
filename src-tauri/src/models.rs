@@ -64,6 +64,8 @@ pub struct SpaceItemVerse {
     pub chapter: u32,
     pub verse: u32,
     pub display_text: String,
+    #[serde(default)]
+    pub text_unresolved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,6 +93,42 @@ pub struct AppInitStatus {
     pub corpus_label: String,
     pub is_demo_fixture: bool,
     pub default_edition_id: String,
+    pub corpus_upgrade_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryDiagnostics {
+    pub editions: Vec<EditionStats>,
+    pub parser_version: Option<String>,
+    pub source_zip_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EditionStats {
+    pub edition_id: String,
+    pub verse_count: u64,
+    pub book_count: u64,
+    pub chapter_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchPageResult {
+    pub hits: Vec<SearchHit>,
+    pub total_estimate: u32,
+    pub match_terms: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChapterNavResult {
+    pub osis_id: String,
+    pub chapter: u32,
+    pub chapters: Vec<ChapterMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChapterMeta {
+    pub chapter: u32,
+    pub verse_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

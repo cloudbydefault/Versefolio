@@ -17,6 +17,7 @@
 .sidebar {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   background: var(--color-sidebar);
@@ -149,6 +150,7 @@
 .workspace {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   background: var(--color-canvas);
@@ -198,6 +200,7 @@
 .inspector-pane {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   background: var(--color-sidebar);
@@ -398,6 +401,221 @@
   border-color: var(--color-border);
 }
 
+.capture-card__ref {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.capture-card__ref h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: var(--font-ui);
+}
+
+.capture-card__edition {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.capture-card__text {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-scripture, 17px);
+}
+
+.capture-card__block--unresolved .capture-card__text {
+  color: var(--color-danger);
+}
+
+.capture-card__note {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.capture-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+}
+
+.capture-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reader-title--chapter {
+  margin-bottom: var(--space-4);
+}
+
+.book-chapter-popover {
+  position: relative;
+}
+
+.book-chapter-popover__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 90;
+  width: min(420px, 80vw);
+  max-height: 420px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.book-chapter-popover__tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.book-chapter-popover__tabs button {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.book-chapter-popover__tabs button.is-active {
+  background: var(--color-accent-muted);
+  border-color: var(--color-accent);
+}
+
+.book-chapter-popover__books {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 140px;
+  overflow: auto;
+}
+
+.book-chapter-popover__books button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.book-chapter-popover__books button.is-current,
+.book-chapter-popover__books button:hover {
+  background: var(--color-surface-hover);
+}
+
+.book-chapter-popover__chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 4px;
+}
+
+.book-chapter-popover__chapters button {
+  padding: 6px 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.book-chapter-popover__chapters button.is-current {
+  background: var(--color-accent-muted);
+  border-color: var(--color-accent);
+}
+
+.search-hero__input-wrap {
+  position: relative;
+}
+
+.search-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.search-suggestions button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.search-suggestions button:hover {
+  background: var(--color-surface-hover);
+}
+
+.tag-chip-editor__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tag-chip-editor__chips .vf-chip button {
+  margin-left: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.tag-chip-editor__input-wrap {
+  position: relative;
+}
+
+.tag-chip-editor__suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.tag-chip-editor__suggestions button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
 .toast-host {
   position: fixed;
   bottom: var(--space-4);
@@ -466,7 +684,12 @@
 }
 
 .alert-inline {
-  margin: var(--space-2) var(--space-4);
+  position: fixed;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  margin: 0;
   padding: var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-danger);
@@ -475,6 +698,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  max-width: min(560px, calc(100vw - 32px));
+  box-shadow: var(--shadow-md);
 }
 
 .about-panel {
