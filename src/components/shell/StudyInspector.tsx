@@ -82,9 +82,10 @@ export function StudyInspector({
           }}
           aria-disabled
         >
-          <strong style={{ color: "var(--color-text)" }}>Original language (0.2)</strong>
+          <strong style={{ color: "var(--color-text)" }}>Lexical study</strong>
           <p style={{ margin: "6px 0 0" }}>
-            Morphology, Strong&apos;s links, and parallel originals are not available in this build.
+            Open the <strong>Lexicon</strong> sidebar for Strong&apos;s lookup and occurrences. Token-level
+            morphology in the inspector follows in a patch.
           </p>
         </div>
       </div>
