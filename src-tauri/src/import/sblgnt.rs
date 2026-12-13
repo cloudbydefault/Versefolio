@@ -104,10 +104,10 @@ fn import_sblgnt_file(conn: &Connection, path: &Path) -> AppResult<u64> {
     {
         let mut stmt = tx.prepare(
             "INSERT OR REPLACE INTO ol_tokens (
-                token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                 transliteration, gloss_en, strong_classical, strong_extended, morphology,
                 language, reading_flag, witness_note
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         )?;
 
         for line in xml.lines() {
@@ -162,12 +162,14 @@ fn import_sblgnt_file(conn: &Connection, path: &Path) -> AppResult<u64> {
                     let pos = format!("{position:02}");
                     let token_key =
                         format!("{SBLGNT_EDITION}:{osis_id}:{chapter}:{verse}:{pos}");
+                    let vl = verse.to_string();
                     stmt.execute(params![
                         token_key,
                         SBLGNT_EDITION,
                         &osis_id,
                         chapter,
                         verse,
+                        vl,
                         pos,
                         surface.trim(),
                         "",

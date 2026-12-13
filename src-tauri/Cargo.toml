@@ -1,6 +1,6 @@
 [package]
 name = "versefolio"
-version = "0.1.0"
+version = "0.2.1-beta.1"
 description = "Versefolio — Scripture Research & Study Workspace"
 authors = ["Versefolio Contributors"]
 edition = "2021"
@@ -25,6 +25,11 @@ path = "src/bin/bench_search.rs"
 [[bin]]
 name = "audit_corpus"
 path = "src/bin/audit_corpus.rs"
+
+[[bin]]
+name = "audit_greek_align"
+path = "src/bin/audit_greek_align.rs"
+
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -18,7 +18,8 @@ Modern English/French verse boundaries align with **KJV-style English tradition*
 
 - Source: `data/sources/stepbible/TVTMS.txt` (pinned in `ACQUISITION.json`).
 - Table: `versification_mappings` (`tradition_a`, `tradition_b`, `osis_id`, chapter/verse a/b, `mapping_kind`).
-- Parsed rows: `OneToOne` English↔Hebrew columns; two-column **bridge** refs (e.g. Mal 4:1 ↔ Mal 3:19).
+- **Imported rows (0.2.1 rebuild):** **613** `one_to_one` mappings (`eng_kjv` ↔ `heb_mt`). Bridge-style two-column lines are ingested when parseable; Mal **4:1 ↔ 3:19** present (duplicate TVTMS rows deduped only at display time).
+- `editions.versification` column remains `osis` for USFM/XML imports; **runtime tradition** ids (`eng_kjv`, `heb_mt`) come from `edition_tradition()` in `versification.rs`.
 
 ## Runtime behaviour
 

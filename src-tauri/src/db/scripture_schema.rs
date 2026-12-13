@@ -2,7 +2,7 @@ use crate::error::AppResult;
 use rusqlite::Connection;
 
 pub const CORPUS_PARSER_VERSION: &str = "0.1.2-usfm-2";
-pub const SCRIPTURE_SCHEMA_VERSION: i64 = 4;
+pub const SCRIPTURE_SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, Default, Clone)]
 pub struct ImportStats {
@@ -117,7 +117,8 @@ pub fn migrate_scripture(conn: &Connection) -> AppResult<()> {
 pub fn ensure_schema_v2(conn: &Connection) -> AppResult<()> {
     migrate_scripture(conn)?;
     ensure_lexical_schema_v3(conn)?;
-    ensure_lexical_schema_v4(conn)
+    ensure_lexical_schema_v4(conn)?;
+    ensure_lexical_schema_v5(conn)
 }
 
 pub fn ensure_lexical_schema_v3(conn: &Connection) -> AppResult<()> {
@@ -208,6 +209,28 @@ pub fn ensure_lexical_schema_v4(conn: &Connection) -> AppResult<()> {
     }
     conn.execute(
         "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '4')",
+        [],
+    )?;
+    Ok(())
+}
+
+pub fn ensure_lexical_schema_v5(conn: &Connection) -> AppResult<()> {
+    let ver: i64 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(4);
+    if ver >= 5 {
+        return Ok(());
+    }
+    let _ = conn.execute(
+        "ALTER TABLE ol_tokens ADD COLUMN verse_label TEXT NOT NULL DEFAULT ''",
+        [],
+    );
+    conn.execute(
+        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '5')",
         [],
     )?;
     Ok(())

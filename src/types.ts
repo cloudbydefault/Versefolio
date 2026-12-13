@@ -27,6 +27,7 @@ export interface OlToken {
   osis_id: string;
   chapter: number;
   verse: number;
+  verse_label?: string;
   position: string;
   surface_text: string;
   transliteration: string;

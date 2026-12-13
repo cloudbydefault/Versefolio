@@ -1,6 +1,7 @@
 pub mod lexicon;
 pub mod morphology;
 pub mod osis_map;
+pub mod tahot_ref;
 pub mod tokens;
 pub mod versification;
 

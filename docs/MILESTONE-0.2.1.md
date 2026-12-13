@@ -1,58 +1,75 @@
-# Milestone 0.2.1 — Original-language integrity & research accuracy
+# Milestone 0.2.1 — Original-language integrity & release candidate
 
 **Branch:** `feature/full-corpus-search` (local, not pushed)  
-**Base:** `d1a88ce` (0.2 delivery)  
-**Manual GUI acceptance:** **not performed** in this checkpoint
+**Checkpoint:** resume after disk recovery — schema **v5** (`verse_label`), Nah OSIS fix  
+**Version:** `0.2.1-beta.1`  
+**Manual GUI acceptance:** **pending** (not performed in this session)
 
-## Summary of changes
+## Engineering gates (2025-12-13)
 
-1. **Hebrew corpus** — Joel/Nahum book-code fix (`Jol`/`Nam`); Leningrad-family flag policy; inventory script → `docs/HEBREW_CORPUS_AUDIT.md`.
-2. **Greek alignment** — Sequence-aware SBLGNT overlay; `alignment_status` / `alignment_source_key`; `docs/GREEK_ALIGNMENT_AUDIT.md`.
-3. **Strong ids** — `import/strong_ids.rs`; classical vs extended; `docs/STRONG_IDENTIFIERS.md`.
-4. **TVTMS** — Import to `versification_mappings`; versification-aware `read_ol_chapter` with translation edition; updated `docs/VERSIFICATION.md`.
-5. **Typography** — Noto Serif Hebrew + Noto Serif Greek subsets; `olFontSize`; `docs/FONTS.md`.
-6. **LSG Strong** — `docs/LSG_STRONGS_ANNOTATIONS.md` (still excluded from bundle).
+| Gate | Result |
+|------|--------|
+| `cargo test` | pass |
+| `npm test` | 7/7 pass |
+| `npm run build` | pass |
+| `npm run build:corpus` | pass |
+| `audit_corpus` | 0 residual USFM markers |
+| `bench_search` | see `docs/BENCHMARKS.md` / below |
+| `tauri build` | see consolidated report paths |
 
-## Validation status
+## Corpus metrics (measured)
 
-**Blocked:** Host disk **~100% full** during checkpoint — `cargo test`, `npm run build:corpus`, and `tauri build` could not be re-run. After freeing disk:
+| Edition | Verses | OL tokens | Books |
+|---------|-------:|----------:|------:|
+| BSB | 31,086 | — | 66 |
+| LSG1910 | 31,170 | — | 66 |
+| TAHOT | 23,150 labels | 303,666 | 39 |
+| SBLGNT | 7,939 | 137,741 | 27 |
+| STEP-GNT-SBL | 7,916 | 137,117 | 27 |
 
-```bash
-npm install   # new @fontsource/noto-* packages
-cd src-tauri && cargo test
-npm test && npm run build
-npm run build:corpus
-cargo run --release --bin audit_corpus -- src-tauri/resources/scripture.sqlite
-npm run tauri build
-python3 scripts/generate-hebrew-corpus-audit.py
-```
+- **Schema:** `scripture_schema_version = 5`
+- **TVTMS rows:** 613 (`one_to_one`, `eng_kjv` ↔ `heb_mt`)
+- **Lexicon senses:** 20,114 | **Morph expansions:** 2,719
 
-## Expected post-rebuild metrics (from source inventory)
+## Importer fixes (this resume)
 
-| Metric | Expected |
-|--------|----------|
-| TAHOT verses (L-family, 39 books) | ~21,169 |
-| TAHOT tokens | ~282,374 (incl. L-family flags + Joel/Nahum) |
-| TVTMS mapping rows | >0 (run SQL `SELECT COUNT(*) FROM versification_mappings`) |
-| SBLGNT alignment_status | `exact` / `normalized` / empty only — no silent positional-only |
+1. **`verse_label`** on `ol_tokens` — fixes ~2k dropped TAHOT keys (composite labels).
+2. **`Nam` → `Nah`** OSIS (was `Nahum`, FK failure on import).
+3. Independent inventory scripts mirror `tahot_ref.rs` (not Rust import filters).
 
-## Regression checklist (automated when disk available)
+## Docs updated
 
-- [ ] `import::strong_ids` + `import::greek_align` unit tests
-- [ ] `import::stepbible::versification` parse tests (Mal 4:1 bridge)
-- [ ] `corpus_integration`, `corpus_full_upgrade`, `tagnt_import`
-- [ ] Vitest frontend suite
+- `docs/HEBREW_CORPUS_AUDIT.md` — source **23,270** keys vs DB **23,150** (Δ −120 documented per-book)
+- `docs/GREEK_ALIGNMENT_AUDIT.md` — measured alignment counts
+- `docs/VERSIFICATION.md` — tradition vs `editions.versification`, TVTMS count
+- `docs/STRONG_IDENTIFIERS.md` (unchanged policy)
+
+## Benchmarks (`bench_search`, full corpus, aarch64)
+
+| Mode | p50 | p95 |
+|------|----:|----:|
+| exact | 51.2 ms | 55.2 ms |
+| prefix | 51.3 ms | 55.2 ms |
+| substring | 77.0 ms | 90.1 ms |
+| phrase | 0.9 ms | 1.2 ms |
+| boolean | 9.5 ms | 9.7 ms |
+| reference | 0.1 ms | 0.1 ms |
+| suggest | 32.3 ms | 33.4 ms |
+| chapter load | 0.0 ms | 0.1 ms |
+
+Strong / lexical / parallel-read timings: not in `bench_search` binary (manual GUI).
 
 ## Remaining limitations
 
-- TVTMS parser imports `OneToOne` and two-column bridges only (not full jsword mapping expression parser).
-- Greek alignment halts per verse after ambiguity — some later tokens in dense apparatus verses may lack Strong.
-- LSG word-level Strong still not shipped.
-- Performance benchmarks not re-measured in this checkpoint (disk).
+- **−120** TAHOT verse keys vs independent L-family inventory (investigate: `verse_sort_key == 0` skips, flag edge cases).
+- John **3:16** SBLGNT trailing tokens unmatched after ἀπόληται (verse span mismatch) — by design (no wrong Strong).
+- `editions.versification` column still `osis`; runtime mapping uses `edition_tradition()`.
+- LSG Strong JSONL not bundled; NA28 TAGNT research-only.
 
 ## Manual acceptance (user)
 
-- [ ] Mal 3–4 parallel Hebrew/French with mapped verse numbers
-- [ ] John 3:16 Greek token Strong with alignment note in inspector
-- [ ] Search G26, H7225; lexicon classical vs extended labels
-- [ ] RTL Hebrew fonts and separate OL font size
+- [ ] Hebrew/Greek fonts, RTL, `olFontSize`, interlinear wrap
+- [ ] Mal 4:1 (BSB) ↔ Mal 3:19 / `4:1(3.19)` (TAHOT) parallel
+- [ ] Psalm 51 superscription + v1–3 LSG
+- [ ] Lexicon inspector alignment labels; G3056 / H7225 search
+- [ ] Drag-and-drop Spaces unchanged

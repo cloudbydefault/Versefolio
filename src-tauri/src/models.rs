@@ -191,6 +191,8 @@ pub struct OlToken {
     pub osis_id: String,
     pub chapter: u32,
     pub verse: u32,
+    #[serde(default)]
+    pub verse_label: String,
     pub position: String,
     pub surface_text: String,
     pub transliteration: String,

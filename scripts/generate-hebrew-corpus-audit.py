@@ -20,7 +20,7 @@ BOOK_MAP = {
     "Neh": "Neh", "Est": "Esth", "Job": "Job", "Psa": "Ps", "Pro": "Prov",
     "Ecc": "Eccl", "Sng": "Song", "Isa": "Isa", "Jer": "Jer", "Lam": "Lam",
     "Ezk": "Ezek", "Dan": "Dan", "Hos": "Hos", "Jol": "Joel", "Amo": "Amos",
-    "Oba": "Obad", "Jon": "Jonah", "Mic": "Mic", "Nam": "Nahum", "Hab": "Hab",
+    "Oba": "Obad", "Jon": "Jonah", "Mic": "Mic", "Nam": "Nah", "Nah": "Nah", "Hab": "Hab",
     "Zep": "Zeph", "Hag": "Hag", "Zec": "Zech", "Mal": "Mal",
 }
 
@@ -34,6 +34,30 @@ def leningrad_flag(flag: str) -> bool:
     return False
 
 
+def parse_tahot_ref(ref_part: str) -> dict | None:
+    """Mirrors `tahot_ref.rs` — independent of Rust importer."""
+    if "=" not in ref_part or "#" not in ref_part or "." not in ref_part:
+        return None
+    ref_core, flag = ref_part.rsplit("=", 1)
+    before_hash, after_hash = ref_core.split("#", 1)
+    book, tail = before_hash.split(".", 1)
+    if "." not in tail:
+        return None
+    ch_str, verse_label = tail.split(".", 1)
+    try:
+        chapter = int(ch_str.strip())
+    except ValueError:
+        return None
+    if chapter == 0 or not verse_label:
+        return None
+    return {
+        "book": book,
+        "chapter": chapter,
+        "verse_label": verse_label,
+        "flag": flag,
+    }
+
+
 def scan_source() -> dict:
     stats: dict = defaultdict(lambda: {
         "chapters": set(), "verses": set(), "tokens": 0,
@@ -45,24 +69,20 @@ def scan_source() -> dict:
             if "\t" not in line or line.startswith("#"):
                 continue
             ref = line.split("\t", 1)[0]
-            if "=" not in ref:
-                continue
-            core, flag = ref.rsplit("=", 1)
-            if not leningrad_flag(flag):
-                stats["_global"]["skipped"][f"flag_{flag}"] += 1
-                continue
-            m = re.match(r"([A-Za-z0-9]+)\.(\d+)\.(\d+)#", core)
-            if not m:
+            p = parse_tahot_ref(ref)
+            if not p:
                 stats["_global"]["skipped"]["bad_ref"] += 1
                 continue
-            step, ch, v = m.group(1), int(m.group(2)), int(m.group(3))
-            osis = BOOK_MAP.get(step)
+            if not leningrad_flag(p["flag"]):
+                stats["_global"]["skipped"][f"flag_{p['flag']}"] += 1
+                continue
+            osis = BOOK_MAP.get(p["book"])
             if not osis:
-                stats["_global"]["skipped"][f"unknown_book_{step}"] += 1
+                stats["_global"]["skipped"][f"unknown_book_{p['book']}"] += 1
                 continue
             b = stats[osis]
-            b["chapters"].add(ch)
-            b["verses"].add((ch, v))
+            b["chapters"].add(p["chapter"])
+            b["verses"].add((p["chapter"], p["verse_label"]))
             b["tokens"] += 1
     return stats
 
@@ -72,14 +92,16 @@ def scan_db() -> dict:
         return {}
     conn = sqlite3.connect(DB)
     cur = conn.execute(
-        """SELECT osis_id, chapter, verse, COUNT(*) FROM ol_tokens
-           WHERE edition_id='TAHOT' GROUP BY osis_id, chapter, verse"""
+        """SELECT osis_id, chapter,
+                  COALESCE(NULLIF(verse_label,''), CAST(verse AS TEXT)) AS vl,
+                  COUNT(*) FROM ol_tokens
+           WHERE edition_id='TAHOT' GROUP BY osis_id, chapter, vl"""
     )
     stats: dict = defaultdict(lambda: {"chapters": set(), "verses": set(), "tokens": 0})
-    for osis, ch, v, n in cur:
+    for osis, ch, vl, n in cur:
         b = stats[osis]
         b["chapters"].add(ch)
-        b["verses"].add((ch, v))
+        b["verses"].add((ch, vl))
         b["tokens"] += n
     conn.close()
     return stats
@@ -97,17 +119,23 @@ def main() -> int:
         "## Executive summary",
         "",
     ]
-    total_src_verses = len({v for osis in src if osis != "_global" for v in src[osis]["verses"]})
+    total_src_verses = sum(len(src[o]["verses"]) for o in src if o != "_global")
     total_src_tok = sum(src[o]["tokens"] for o in src if o != "_global")
-    lines.append(f"- Source (L-family): **{total_src_tok:,}** tokens, **{total_src_verses:,}** distinct `(book, chapter, verse)` references, **39** OSIS books when `Jol`/`Nam` codes mapped.")
+    lines.append(
+        f"- Source (L-family): **{total_src_tok:,}** tokens, **{total_src_verses:,}** distinct "
+        f"`(chapter, verse_label)` keys, **39** OSIS books."
+    )
     if db:
         d_verses = sum(len(db[o]["verses"]) for o in db)
         d_tok = sum(db[o]["tokens"] for o in db)
-        lines.append(f"- Imported `TAHOT`: **{d_tok:,}** tokens, **{d_verses:,}** verses (pre-0.2.1 rebuild may omit Joel/Nahum until `Jol`/`Nam` map fix).")
+        delta = d_verses - total_src_verses
+        lines.append(
+            f"- Imported `TAHOT`: **{d_tok:,}** tokens, **{d_verses:,}** verse labels "
+            f"(Δ {delta:+,} vs source keys; see per-book table)."
+        )
     lines.append(
-        "- **Verse-count note:** TAHOT verse keys follow STEPBible/MT chaptering (e.g. Psalms superscriptions, "
-        "combined verses). This is **not** comparable to modern English verse totals (~23k OT); "
-        "21k–21.2k MT verse references is expected for this source."
+        "- **0.2.1 parsing:** composite `verse_label` strings (e.g. `31.2`, `7(9.6)`) are retained; "
+        "legacy integer-only parsing dropped ~2k keys and inflated the ~21k figure."
     )
     lines.append("")
     lines.append("## Per-book inventory")
@@ -125,8 +153,9 @@ def main() -> int:
     lines.append("")
     lines.append("## Known importer fixes (0.2.1)")
     lines.append("")
-    lines.append("- Map STEP book codes **`Jol` → Joel** and **`Nam` → Nahum** (were missing under `Joe`/`Nah` only).")
-    lines.append("- Accept **Leningrad-family** flags beyond bare `=L` (289 additional tokens).")
+    lines.append("- Map STEP **`Jol` → Joel**, **`Nam` → Nah** (canonical OSIS; was incorrectly `Nahum`).")
+    lines.append("- Store **`verse_label`** on `ol_tokens` (schema v5); sort key from leading digits only.")
+    lines.append("- Accept **Leningrad-family** flags beyond bare `=L`.")
     lines.append("")
     lines.append("## Exclusions (documented)")
     sk = src["_global"]["skipped"]

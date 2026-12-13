@@ -2,6 +2,7 @@ use crate::error::{AppError, AppResult};
 use crate::import::greek_align::{align_verse_sequences, AlignKind};
 use crate::import::sblgnt::SBLGNT_EDITION;
 use crate::import::stepbible::osis_map::step_book_to_osis;
+use crate::import::stepbible::tahot_ref::{parse_tahot_line_ref, verse_sort_key};
 use crate::import::strong_ids::{classical_from_field, greek_strong_from_tagnt};
 use rusqlite::{params, Connection};
 use std::fs::File;
@@ -75,10 +76,10 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
     {
         let mut stmt = tx.prepare(
             "INSERT OR REPLACE INTO ol_tokens (
-                token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                 transliteration, gloss_en, strong_classical, strong_extended, morphology,
                 language, reading_flag, witness_note
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         )?;
         for line in reader.lines() {
             let line = line?;
@@ -86,27 +87,22 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
                 continue;
             }
             let (ref_part, rest) = line.split_once('\t').unwrap_or(("", ""));
-            let (ref_core, reading_flag) = ref_part.rsplit_once('=').unwrap_or((ref_part, "L"));
-            if !tahot_is_leningrad_reading(reading_flag) {
+            let Some(tref) = parse_tahot_line_ref(ref_part) else {
+                continue;
+            };
+            if !tahot_is_leningrad_reading(&tref.reading_flag) {
                 continue;
             }
-            let Some((book_part, tail)) = ref_core.split_once('.') else { continue };
-            let Some((ch_str, vtail)) = tail.split_once('.') else { continue };
-            let verse_str = vtail.split('#').next().unwrap_or(vtail);
-            let position = vtail
-                .split('#')
-                .nth(1)
-                .and_then(|s| s.split('=').next())
-                .unwrap_or("00");
-            let osis = match step_book_to_osis(book_part) {
+            let osis = match step_book_to_osis(&tref.step_book) {
                 Some(o) => o,
                 None => continue,
             };
-            let chapter: u32 = ch_str.parse().unwrap_or(0);
-            let verse: u32 = verse_str.parse().unwrap_or(0);
-            if chapter == 0 || verse == 0 {
+            let chapter = tref.chapter;
+            let verse = verse_sort_key(&tref.verse_label);
+            if verse == 0 {
                 continue;
             }
+            let position = tref.position.clone();
             let cols: Vec<&str> = rest.split('\t').collect();
             if cols.is_empty() {
                 continue;
@@ -117,14 +113,22 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
             let strong_field = cols.get(3).unwrap_or(&"").trim();
             let morph = cols.get(4).unwrap_or(&"").trim();
             let (classical, extended) = classical_from_field(strong_field);
-            let token_key = format!("{TAHOT_EDITION}:{osis}:{chapter}:{verse}:{position}");
-            let language = if book_part == "Dan" && chapter >= 2 { "arc" } else { "heb" };
+            let token_key = format!(
+                "{TAHOT_EDITION}:{osis}:{chapter}:{}:{position}",
+                tref.verse_label
+            );
+            let language = if tref.step_book == "Dan" && chapter >= 2 {
+                "arc"
+            } else {
+                "heb"
+            };
             stmt.execute(params![
                 token_key,
                 TAHOT_EDITION,
                 osis,
                 chapter,
                 verse,
+                tref.verse_label,
                 position,
                 surface,
                 translit,
@@ -133,7 +137,7 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
                 extended,
                 morph,
                 language,
-                reading_flag,
+                tref.reading_flag,
                 ""
             ])?;
             count += 1;
@@ -184,10 +188,10 @@ fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) ->
     {
         let mut stmt = tx.prepare(
             "INSERT OR REPLACE INTO ol_tokens (
-                token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                 transliteration, gloss_en, strong_classical, strong_extended, morphology,
                 language, reading_flag, witness_note
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         )?;
         for line in reader.lines() {
             let line = line?;
@@ -195,26 +199,18 @@ fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) ->
                 continue;
             }
             let (ref_part, rest) = line.split_once('\t').unwrap_or(("", ""));
-            let ref_core = ref_part.split('=').next().unwrap_or(ref_part);
-            let Some((book_part, tail)) = ref_core.split_once('.') else { continue };
-            let Some((ch_str, vtail)) = tail.split_once('.') else { continue };
-            let verse_label = vtail.split('#').next().unwrap_or(vtail);
-            let verse_digits: String = verse_label
-                .chars()
-                .take_while(|c| c.is_ascii_digit())
-                .collect();
-            let position = vtail
-                .split('#')
-                .nth(1)
-                .and_then(|s| s.split('=').next())
-                .unwrap_or("00");
-            let osis = match step_book_to_osis(book_part) {
+            let Some(tref) = parse_tahot_line_ref(ref_part) else {
+                continue;
+            };
+            let verse_label = tref.verse_label.clone();
+            let position = tref.position.clone();
+            let osis = match step_book_to_osis(&tref.step_book) {
                 Some(o) => o,
                 None => continue,
             };
-            let chapter: u32 = ch_str.trim().parse().unwrap_or(0);
-            let verse: u32 = verse_digits.parse().unwrap_or(0);
-            if chapter == 0 || verse == 0 {
+            let chapter = tref.chapter;
+            let verse = verse_sort_key(&verse_label);
+            if verse == 0 {
                 continue;
             }
             let cols: Vec<&str> = rest.split('\t').collect();
@@ -243,13 +239,14 @@ fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) ->
             let lemma_field = cols.get(3).unwrap_or(&"").trim();
             let (classical, extended) = greek_strong_from_tagnt(strong_morph);
             let morph = strong_morph.split('=').nth(1).unwrap_or("").to_string();
-            let token_key = format!("{edition_id}:{osis}:{chapter}:{verse}:{position}");
+            let token_key = format!("{edition_id}:{osis}:{chapter}:{verse_label}:{position}");
             stmt.execute(params![
                 token_key,
                 edition_id,
                 osis,
                 chapter,
                 verse,
+                verse_label,
                 position,
                 surface,
                 translit,

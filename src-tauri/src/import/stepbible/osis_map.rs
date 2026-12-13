@@ -33,7 +33,7 @@ pub fn step_book_to_osis(step: &str) -> Option<&'static str> {
         "Oba" => "Obad",
         "Jon" => "Jonah",
         "Mic" => "Mic",
-        "Nah" | "Nam" => "Nahum",
+        "Nah" | "Nam" => "Nah",
         "Hab" => "Hab",
         "Zep" => "Zeph",
         "Hag" => "Hag",

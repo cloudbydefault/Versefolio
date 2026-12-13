@@ -102,12 +102,12 @@ pub fn get_ol_chapter(
     chapter: u32,
 ) -> AppResult<Vec<OlToken>> {
     let mut stmt = conn.prepare(
-        "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+        "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                 transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                 alignment_status, alignment_source_key
          FROM ol_tokens
          WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
-         ORDER BY verse, position",
+         ORDER BY verse, verse_label, position",
     )?;
     let rows = stmt.query_map(params![edition_id, osis_id, chapter], map_token)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -121,12 +121,12 @@ fn get_ol_verse(
     verse: u32,
 ) -> AppResult<Vec<OlToken>> {
     let mut stmt = conn.prepare(
-        "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+        "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                 transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                 alignment_status, alignment_source_key
          FROM ol_tokens
          WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3 AND verse = ?4
-         ORDER BY position",
+         ORDER BY verse_label, position",
     )?;
     let rows = stmt.query_map(params![edition_id, osis_id, chapter, verse], map_token)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -142,7 +142,7 @@ pub fn search_strong_occurrences(
     let pattern = format!("{}%", strong.trim());
     let (sql, ed) = if let Some(e) = edition_id {
         (
-            "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+            "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
@@ -152,7 +152,7 @@ pub fn search_strong_occurrences(
         )
     } else {
         (
-            "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+            "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
@@ -210,15 +210,16 @@ fn map_token(row: &rusqlite::Row<'_>) -> rusqlite::Result<OlToken> {
         osis_id: row.get(2)?,
         chapter: row.get(3)?,
         verse: row.get(4)?,
-        position: row.get(5)?,
-        surface_text: row.get(6)?,
-        transliteration: row.get(7)?,
-        gloss_en: row.get(8)?,
-        strong_classical: row.get(9)?,
-        strong_extended: row.get(10)?,
-        morphology: row.get(11)?,
-        language: row.get(12)?,
-        alignment_status: row.get::<_, String>(13).unwrap_or_default(),
-        alignment_source_key: row.get::<_, String>(14).unwrap_or_default(),
+        verse_label: row.get::<_, String>(5).unwrap_or_default(),
+        position: row.get(6)?,
+        surface_text: row.get(7)?,
+        transliteration: row.get(8)?,
+        gloss_en: row.get(9)?,
+        strong_classical: row.get(10)?,
+        strong_extended: row.get(11)?,
+        morphology: row.get(12)?,
+        language: row.get(13)?,
+        alignment_status: row.get::<_, String>(14).unwrap_or_default(),
+        alignment_source_key: row.get::<_, String>(15).unwrap_or_default(),
     })
 }
