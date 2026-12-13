@@ -126,7 +126,11 @@ export function useVersefolioApp() {
     const olEd = olEditionForBook(book);
     if (olEd) {
       try {
-        setOlChapterTokens(await api.readOlChapter(olEd, book, ch));
+        const useMapped =
+          olEd === "TAHOT" && (ed === "BSB" || ed === "LSG1910");
+        setOlChapterTokens(
+          await api.readOlChapter(olEd, book, ch, useMapped ? ed : undefined),
+        );
       } catch {
         setOlChapterTokens([]);
       }

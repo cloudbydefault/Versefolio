@@ -1,3 +1,4 @@
+use crate::db::versification::map_verse_between_editions;
 use crate::error::AppResult;
 use crate::models::{LexiconEntry, LexiconOccurrence, OlToken};
 use crate::search::normalize::normalize_latin;
@@ -66,6 +67,34 @@ pub fn lexicon_occurrences(
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// Load OL tokens aligned to a translation chapter via TVTMS mappings when traditions differ.
+pub fn get_ol_chapter_for_translation(
+    conn: &Connection,
+    ol_edition_id: &str,
+    translation_edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+) -> AppResult<Vec<OlToken>> {
+    let labels: Vec<u32> = conn
+        .prepare(
+            "SELECT verse FROM verses WHERE edition_id=?1 AND osis_id=?2 AND chapter=?3 ORDER BY verse",
+        )?
+        .query_map(params![translation_edition_id, osis_id, chapter], |r| r.get(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for v in labels {
+        let mapped =
+            map_verse_between_editions(conn, translation_edition_id, ol_edition_id, osis_id, chapter, v)?;
+        let mut tokens = get_ol_verse(conn, ol_edition_id, osis_id, mapped.chapter, mapped.verse)?;
+        for t in &mut tokens {
+            t.verse = v;
+            t.chapter = chapter;
+        }
+        out.extend(tokens);
+    }
+    Ok(out)
+}
+
 pub fn get_ol_chapter(
     conn: &Connection,
     edition_id: &str,
@@ -74,12 +103,32 @@ pub fn get_ol_chapter(
 ) -> AppResult<Vec<OlToken>> {
     let mut stmt = conn.prepare(
         "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
-                transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+                transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                alignment_status, alignment_source_key
          FROM ol_tokens
          WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
          ORDER BY verse, position",
     )?;
     let rows = stmt.query_map(params![edition_id, osis_id, chapter], map_token)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn get_ol_verse(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+    verse: u32,
+) -> AppResult<Vec<OlToken>> {
+    let mut stmt = conn.prepare(
+        "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                alignment_status, alignment_source_key
+         FROM ol_tokens
+         WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3 AND verse = ?4
+         ORDER BY position",
+    )?;
+    let rows = stmt.query_map(params![edition_id, osis_id, chapter, verse], map_token)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
@@ -94,7 +143,8 @@ pub fn search_strong_occurrences(
     let (sql, ed) = if let Some(e) = edition_id {
         (
             "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
-                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                    alignment_status, alignment_source_key
              FROM ol_tokens
              WHERE edition_id = ?1 AND (strong_extended LIKE ?2 OR strong_classical LIKE ?2)
              ORDER BY osis_id, chapter, verse, position LIMIT ?3 OFFSET ?4",
@@ -103,7 +153,8 @@ pub fn search_strong_occurrences(
     } else {
         (
             "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
-                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                    alignment_status, alignment_source_key
              FROM ol_tokens
              WHERE strong_extended LIKE ?1 OR strong_classical LIKE ?1
              ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?2 OFFSET ?3",
@@ -167,5 +218,7 @@ fn map_token(row: &rusqlite::Row<'_>) -> rusqlite::Result<OlToken> {
         strong_extended: row.get(10)?,
         morphology: row.get(11)?,
         language: row.get(12)?,
+        alignment_status: row.get::<_, String>(13).unwrap_or_default(),
+        alignment_source_key: row.get::<_, String>(14).unwrap_or_default(),
     })
 }

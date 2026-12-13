@@ -88,8 +88,18 @@ export const api = {
     }),
   lexiconOccurrences: (strongExtended: string) =>
     invoke<LexiconOccurrence[]>("lexicon_entry_occurrences", { strongExtended }),
-  readOlChapter: (editionId: string, osisId: string, chapter: number) =>
-    invoke<OlToken[]>("read_ol_chapter", { editionId, osisId, chapter }),
+  readOlChapter: (
+    editionId: string,
+    osisId: string,
+    chapter: number,
+    translationEditionId?: string,
+  ) =>
+    invoke<OlToken[]>("read_ol_chapter", {
+      editionId,
+      osisId,
+      chapter,
+      translationEditionId: translationEditionId ?? null,
+    }),
   searchStrong: (strong: string, editionId?: string, offset?: number, limit?: number) =>
     invoke<OlToken[]>("search_strong_occurrences", {
       strong,

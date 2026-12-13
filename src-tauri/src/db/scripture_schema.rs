@@ -2,7 +2,7 @@ use crate::error::AppResult;
 use rusqlite::Connection;
 
 pub const CORPUS_PARSER_VERSION: &str = "0.1.2-usfm-2";
-pub const SCRIPTURE_SCHEMA_VERSION: i64 = 3;
+pub const SCRIPTURE_SCHEMA_VERSION: i64 = 4;
 
 #[derive(Debug, Default, Clone)]
 pub struct ImportStats {
@@ -116,7 +116,8 @@ pub fn migrate_scripture(conn: &Connection) -> AppResult<()> {
 
 pub fn ensure_schema_v2(conn: &Connection) -> AppResult<()> {
     migrate_scripture(conn)?;
-    ensure_lexical_schema_v3(conn)
+    ensure_lexical_schema_v3(conn)?;
+    ensure_lexical_schema_v4(conn)
 }
 
 pub fn ensure_lexical_schema_v3(conn: &Connection) -> AppResult<()> {
@@ -170,6 +171,44 @@ pub fn ensure_lexical_schema_v3(conn: &Connection) -> AppResult<()> {
         );
         INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '3');
         ",
+    )?;
+    Ok(())
+}
+
+pub fn ensure_lexical_schema_v4(conn: &Connection) -> AppResult<()> {
+    let ver: i64 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(3);
+    if ver >= 4 {
+        return Ok(());
+    }
+    for sql in [
+        "ALTER TABLE ol_tokens ADD COLUMN alignment_status TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ol_tokens ADD COLUMN alignment_source_key TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE IF NOT EXISTS versification_mappings (
+            id INTEGER PRIMARY KEY,
+            tradition_a TEXT NOT NULL,
+            tradition_b TEXT NOT NULL,
+            osis_id TEXT NOT NULL,
+            chapter_a INTEGER NOT NULL,
+            verse_a INTEGER NOT NULL,
+            chapter_b INTEGER NOT NULL,
+            verse_b INTEGER NOT NULL,
+            mapping_kind TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT ''
+        )",
+        "CREATE INDEX IF NOT EXISTS idx_vers_map_a ON versification_mappings(tradition_a, osis_id, chapter_a, verse_a)",
+        "CREATE INDEX IF NOT EXISTS idx_vers_map_b ON versification_mappings(tradition_b, osis_id, chapter_b, verse_b)",
+    ] {
+        let _ = conn.execute(sql, []);
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '4')",
+        [],
     )?;
     Ok(())
 }

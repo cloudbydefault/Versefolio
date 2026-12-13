@@ -6,4 +6,6 @@ pub mod usfm_parse;
 pub mod usfm_strip;
 pub mod validate;
 pub mod sblgnt;
+pub mod greek_align;
+pub mod strong_ids;
 pub mod stepbible;

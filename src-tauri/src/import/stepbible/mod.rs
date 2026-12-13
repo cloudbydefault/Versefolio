@@ -2,6 +2,7 @@ pub mod lexicon;
 pub mod morphology;
 pub mod osis_map;
 pub mod tokens;
+pub mod versification;
 
 use crate::error::{AppError, AppResult};
 use rusqlite::Connection;
@@ -13,6 +14,7 @@ pub struct StepBibleImportReport {
     pub tokens_hebrew: u64,
     pub tokens_greek: u64,
     pub morphology_codes: u64,
+    pub versification_rows: u64,
 }
 
 pub fn stepbible_dir() -> PathBuf {
@@ -69,6 +71,7 @@ pub fn import_stepbible(conn: &Connection) -> AppResult<StepBibleImportReport> {
         &dir.join("TEGMC.txt"),
     )
     .unwrap_or(0);
+    let vers = versification::import_tvtms(conn, &dir.join("TVTMS.txt")).unwrap_or(0);
 
     let sblgnt_dir = crate::import::sblgnt::sblgnt_source_dir();
     if sblgnt_dir.is_dir() {
@@ -83,5 +86,6 @@ pub fn import_stepbible(conn: &Connection) -> AppResult<StepBibleImportReport> {
         tokens_hebrew: h_tok,
         tokens_greek: g_tok,
         morphology_codes: morph,
+        versification_rows: vers,
     })
 }

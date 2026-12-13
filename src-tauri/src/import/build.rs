@@ -68,12 +68,13 @@ pub fn build_corpus(opts: &BuildOptions) -> AppResult<ImportStats> {
     if crate::import::stepbible::stepbible_dir().join("TBESH.txt").is_file() {
         let report = crate::import::stepbible::import_stepbible(&conn)?;
         stats.warnings.push(format!(
-            "STEPBible: {} HB lex, {} GR lex, {} HB tokens, {} GR tokens (Greek display: SBLGNT when sources present), {} morph codes",
+            "STEPBible: {} HB lex, {} GR lex, {} HB tokens, {} GR tokens (Greek display: SBLGNT when sources present), {} morph codes, {} versification rows",
             report.lexicon_hebrew,
             report.lexicon_greek,
             report.tokens_hebrew,
             report.tokens_greek,
-            report.morphology_codes
+            report.morphology_codes,
+            report.versification_rows
         ));
     }
     validate_corpus(&conn)?;

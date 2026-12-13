@@ -1,5 +1,8 @@
 use crate::error::{AppError, AppResult};
+use crate::import::greek_align::{align_verse_sequences, AlignKind};
+use crate::import::sblgnt::SBLGNT_EDITION;
 use crate::import::stepbible::osis_map::step_book_to_osis;
+use crate::import::strong_ids::{classical_from_field, greek_strong_from_tagnt};
 use rusqlite::{params, Connection};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -84,7 +87,7 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
             }
             let (ref_part, rest) = line.split_once('\t').unwrap_or(("", ""));
             let (ref_core, reading_flag) = ref_part.rsplit_once('=').unwrap_or((ref_part, "L"));
-            if reading_flag != "L" {
+            if !tahot_is_leningrad_reading(reading_flag) {
                 continue;
             }
             let Some((book_part, tail)) = ref_core.split_once('.') else { continue };
@@ -113,7 +116,7 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
             let gloss = cols.get(2).unwrap_or(&"").trim();
             let strong_field = cols.get(3).unwrap_or(&"").trim();
             let morph = cols.get(4).unwrap_or(&"").trim();
-            let (classical, extended) = parse_strong_field(strong_field);
+            let (classical, extended) = classical_from_field(strong_field);
             let token_key = format!("{TAHOT_EDITION}:{osis}:{chapter}:{verse}:{position}");
             let language = if book_part == "Dan" && chapter >= 2 { "arc" } else { "heb" };
             stmt.execute(params![
@@ -238,7 +241,7 @@ fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) ->
             let gloss = cols[1].trim();
             let strong_morph = cols[2].trim();
             let lemma_field = cols.get(3).unwrap_or(&"").trim();
-            let (classical, extended) = parse_greek_strong(strong_morph);
+            let (classical, extended) = greek_strong_from_tagnt(strong_morph);
             let morph = strong_morph.split('=').nth(1).unwrap_or("").to_string();
             let token_key = format!("{edition_id}:{osis}:{chapter}:{verse}:{position}");
             stmt.execute(params![
@@ -275,57 +278,163 @@ fn split_greek_surface(col: &str) -> (String, String) {
     }
 }
 
-fn parse_greek_strong(field: &str) -> (String, String) {
-    let id = field.split('=').next().unwrap_or("").trim();
-    if id.is_empty() {
-        return (String::new(), String::new());
+/// Leningrad-family base reading per TAHOT docs (=L plus L-prefixed variant notations).
+fn tahot_is_leningrad_reading(flag: &str) -> bool {
+    let f = flag.trim();
+    if f == "L" {
+        return true;
     }
-    (id.to_string(), id.to_string())
+    if f.starts_with('L') {
+        return !f.starts_with('Q') && !f.starts_with('K') && f != "X" && f != "R";
+    }
+    false
 }
 
-fn parse_strong_field(field: &str) -> (String, String) {
-    let mut classical = String::new();
-    let mut extended = String::new();
-    for part in field.split(|c| c == '/' || c == '{' || c == '}') {
-        let p = part.trim().trim_end_matches(',');
-        if p.starts_with('H') || p.starts_with('G') {
-            if extended.is_empty() {
-                extended = p.to_string();
+struct StepLexToken {
+    position: String,
+    surface: String,
+    transliteration: String,
+    gloss: String,
+    classical: String,
+    extended: String,
+    morph: String,
+    token_key: String,
+}
+
+/// Sequence-aware overlay of STEP-GNT-SBL lexical fields onto SBLGNT display tokens.
+pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
+    conn.execute(
+        "UPDATE ol_tokens SET
+            transliteration = '',
+            gloss_en = '',
+            strong_classical = '',
+            strong_extended = '',
+            morphology = '',
+            alignment_status = '',
+            alignment_source_key = ''
+         WHERE edition_id = ?1",
+        params![SBLGNT_EDITION],
+    )?;
+    let mut verses: Vec<(String, u32, u32)> = Vec::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT osis_id, chapter, verse FROM ol_tokens
+             WHERE edition_id = ?1 ORDER BY osis_id, chapter, verse",
+        )?;
+        let rows = stmt.query_map(params![SBLGNT_EDITION], |r| {
+            Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        for row in rows {
+            verses.push(row?);
+        }
+    }
+
+    let mut updated = 0u64;
+    let tx = conn.unchecked_transaction()?;
+    {
+        let mut upd = tx.prepare(
+            "UPDATE ol_tokens SET transliteration=?1, gloss_en=?2, strong_classical=?3,
+             strong_extended=?4, morphology=?5, alignment_status=?6, alignment_source_key=?7
+             WHERE token_key=?8",
+        )?;
+        for (osis, chapter, verse) in verses {
+            let sbl = load_verse_tokens(&tx, SBLGNT_EDITION, &osis, chapter, verse)?;
+            let step = load_step_lex(&tx, &osis, chapter, verse)?;
+            if sbl.is_empty() {
+                continue;
             }
-            if classical.is_empty() {
-                let digits: String = p.chars().filter(|c| c.is_ascii_digit()).collect();
-                classical = format!("{}{}", p.chars().next().unwrap_or('H'), digits);
+            let s_surfaces: Vec<String> = sbl.iter().map(|t| t.surface.clone()).collect();
+            let t_surfaces: Vec<String> = step.iter().map(|t| t.surface.clone()).collect();
+            let (pairs, _) = align_verse_sequences(&s_surfaces, &t_surfaces);
+            for pair in pairs {
+                let (Some(si), Some(ti), kind) = (
+                    pair.sbl_index,
+                    pair.step_index,
+                    pair.kind,
+                ) else {
+                    continue;
+                };
+                if !matches!(kind, AlignKind::Exact | AlignKind::Normalized) {
+                    continue;
+                }
+                let s = &sbl[si];
+                let t = &step[ti];
+                let status = match kind {
+                    AlignKind::Exact => "exact",
+                    AlignKind::Normalized => "normalized",
+                    _ => "",
+                };
+                upd.execute(params![
+                    t.transliteration,
+                    t.gloss,
+                    t.classical,
+                    t.extended,
+                    t.morph,
+                    status,
+                    t.token_key,
+                    s.token_key
+                ])?;
+                updated += 1;
             }
         }
     }
-    (classical, extended)
+    tx.commit()?;
+    update_occurrence_counts(conn, SBLGNT_EDITION)?;
+    Ok(updated)
 }
 
-/// Copy Strong/morphology/gloss from STEP SBL witness onto SBLGNT tokens by verse position.
-pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
-    use crate::import::sblgnt::SBLGNT_EDITION;
-    let updated = conn.execute(
-        "UPDATE ol_tokens AS s SET
-            transliteration = COALESCE(NULLIF((SELECT t.transliteration FROM ol_tokens t
-                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
-                  AND t.verse = s.verse AND t.position = s.position), ''), s.transliteration),
-            gloss_en = COALESCE(NULLIF((SELECT t.gloss_en FROM ol_tokens t
-                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
-                  AND t.verse = s.verse AND t.position = s.position), ''), s.gloss_en),
-            strong_classical = COALESCE(NULLIF((SELECT t.strong_classical FROM ol_tokens t
-                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
-                  AND t.verse = s.verse AND t.position = s.position), ''), s.strong_classical),
-            strong_extended = COALESCE(NULLIF((SELECT t.strong_extended FROM ol_tokens t
-                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
-                  AND t.verse = s.verse AND t.position = s.position), ''), s.strong_extended),
-            morphology = COALESCE(NULLIF((SELECT t.morphology FROM ol_tokens t
-                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
-                  AND t.verse = s.verse AND t.position = s.position), ''), s.morphology)
-         WHERE s.edition_id = ?1",
-        params![SBLGNT_EDITION, STEP_GNT_SBL_EDITION],
+struct VerseTok {
+    token_key: String,
+    surface: String,
+}
+
+fn load_verse_tokens(
+    conn: &Connection,
+    edition: &str,
+    osis: &str,
+    chapter: u32,
+    verse: u32,
+) -> AppResult<Vec<VerseTok>> {
+    let mut stmt = conn.prepare(
+        "SELECT token_key, surface_text FROM ol_tokens
+         WHERE edition_id=?1 AND osis_id=?2 AND chapter=?3 AND verse=?4
+         ORDER BY position",
     )?;
-    update_occurrence_counts(conn, SBLGNT_EDITION)?;
-    Ok(updated as u64)
+    let rows = stmt.query_map(params![edition, osis, chapter, verse], |r| {
+        Ok(VerseTok {
+            token_key: r.get(0)?,
+            surface: r.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn load_step_lex(
+    conn: &Connection,
+    osis: &str,
+    chapter: u32,
+    verse: u32,
+) -> AppResult<Vec<StepLexToken>> {
+    let mut stmt = conn.prepare(
+        "SELECT token_key, position, surface_text, transliteration, gloss_en,
+                strong_classical, strong_extended, morphology
+         FROM ol_tokens
+         WHERE edition_id=?1 AND osis_id=?2 AND chapter=?3 AND verse=?4
+         ORDER BY position",
+    )?;
+    let rows = stmt.query_map(params![STEP_GNT_SBL_EDITION, osis, chapter, verse], |r| {
+        Ok(StepLexToken {
+            token_key: r.get(0)?,
+            position: r.get(1)?,
+            surface: r.get(2)?,
+            transliteration: r.get(3)?,
+            gloss: r.get(4)?,
+            classical: r.get(5)?,
+            extended: r.get(6)?,
+            morph: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
 pub fn update_occurrence_counts(conn: &Connection, edition_id: &str) -> AppResult<()> {

@@ -199,4 +199,8 @@ pub struct OlToken {
     pub strong_extended: String,
     pub morphology: String,
     pub language: String,
+    #[serde(default)]
+    pub alignment_status: String,
+    #[serde(default)]
+    pub alignment_source_key: String,
 }

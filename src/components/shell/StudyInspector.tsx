@@ -217,6 +217,12 @@ function TokenInspectorPanel({
           {morph ? ` — ${morph}` : null}
         </p>
       )}
+      {token.alignment_status && (
+        <p className="vf-muted" style={{ fontSize: "0.85rem" }}>
+          Alignment: {token.alignment_status}
+          {token.alignment_source_key ? ` ← ${token.alignment_source_key}` : ""}
+        </p>
+      )}
       {entry && (
         <p dangerouslySetInnerHTML={{ __html: entry.gloss_brief || entry.definition.slice(0, 280) }} />
       )}

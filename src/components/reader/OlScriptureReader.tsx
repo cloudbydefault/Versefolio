@@ -69,7 +69,9 @@ export function OlScriptureReader({
         className="reader-column scripture-block"
         style={{
           maxWidth: `${settings.maxWidth}ch`,
-          fontSize: `${settings.fontSize}px`,
+          fontSize: `${
+            settings.readingMode === "translation" ? settings.fontSize : settings.olFontSize
+          }px`,
           lineHeight: settings.lineHeight,
         }}
       >

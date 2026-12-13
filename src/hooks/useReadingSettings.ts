@@ -7,6 +7,7 @@ export interface ReadingSettings {
   verseSpacing: number;
   maxWidth: number;
   readingMode: ReadingMode;
+  olFontSize: number;
 }
 
 export const DEFAULT: ReadingSettings = {
@@ -15,6 +16,7 @@ export const DEFAULT: ReadingSettings = {
   verseSpacing: 0.5,
   maxWidth: 72,
   readingMode: "translation",
+  olFontSize: 20,
 };
 
 const KEY = "vf-reading-settings";

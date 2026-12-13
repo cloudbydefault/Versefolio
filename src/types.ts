@@ -35,6 +35,8 @@ export interface OlToken {
   strong_extended: string;
   morphology: string;
   language: string;
+  alignment_status?: string;
+  alignment_source_key?: string;
 }
 
 export type ReadingMode = "translation" | "original" | "parallel" | "interlinear";

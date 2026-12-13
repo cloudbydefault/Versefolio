@@ -1,5 +1,6 @@
 use crate::db::lexical::{
-    get_ol_chapter, lexicon_lookup, lexicon_occurrences, lexicon_search,
+    get_ol_chapter, get_ol_chapter_for_translation, lexicon_lookup, lexicon_occurrences,
+    lexicon_search,
     morphology_expansion as db_morphology_expansion,
     search_strong_occurrences as db_search_strong_occurrences,
 };
@@ -136,9 +137,16 @@ pub fn read_ol_chapter(
     edition_id: String,
     osis_id: String,
     chapter: u32,
+    translation_edition_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<OlToken>, String> {
     let conn = state.scripture.lock().unwrap();
+    if let Some(tr) = translation_edition_id {
+        if tr != edition_id {
+            return get_ol_chapter_for_translation(&conn, &edition_id, &tr, &osis_id, chapter)
+                .map_err(|e| e.to_string());
+        }
+    }
     get_ol_chapter(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
 }
 

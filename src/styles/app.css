@@ -361,7 +361,17 @@
 }
 
 .verse-line__text--ol {
-  font-family: var(--font-scripture-hebrew, inherit), var(--font-scripture-greek, inherit), serif;
+  font-family: "Noto Serif Hebrew", "Noto Serif", "Source Serif 4", serif;
+}
+
+.dir-rtl .verse-line__text--ol,
+.dir-rtl .interlinear-surface {
+  font-family: "Noto Serif Hebrew", "Noto Serif", serif;
+}
+
+.dir-ltr .verse-line__text--ol.dir-ltr,
+.dir-ltr .interlinear-surface {
+  font-family: "Noto Serif", "Source Serif 4", serif;
 }
 
 .ol-token {

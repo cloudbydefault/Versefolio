@@ -129,6 +129,14 @@ export function CenterWorkspace({ app }: { app: App }) {
             value={settings.maxWidth}
             onChange={(e) => setSettings({ ...settings, maxWidth: Number(e.target.value) })}
           />
+          <Label>Original text size ({settings.olFontSize}px)</Label>
+          <input
+            type="range"
+            min={16}
+            max={28}
+            value={settings.olFontSize}
+            onChange={(e) => setSettings({ ...settings, olFontSize: Number(e.target.value) })}
+          />
           <Label htmlFor="reading-mode">Reading mode</Label>
           <Select
             id="reading-mode"

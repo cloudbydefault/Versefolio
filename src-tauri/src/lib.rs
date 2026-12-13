@@ -32,6 +32,7 @@ pub fn run() {
             commands::lexicon_entries_search,
             commands::lexicon_entry_occurrences,
             commands::read_ol_chapter,
+            // read_ol_chapter accepts optional translation_edition_id for versification-aware loads
             commands::search_strong_occurrences,
             commands::morphology_expansion_lookup,
             commands::get_book_chapters,

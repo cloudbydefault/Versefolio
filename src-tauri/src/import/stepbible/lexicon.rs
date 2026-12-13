@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use crate::import::strong_ids::classify_strong_id;
 use rusqlite::{params, Connection};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -49,11 +50,17 @@ fn import_lexicon_file(
         if cols.len() < 8 {
             continue;
         }
-        let classical = cols[0].trim();
-        let extended = cols[2].trim();
-        if extended.is_empty() {
+        let extended_raw = cols[2].trim();
+        if extended_raw.is_empty() {
             continue;
         }
+        let extended = classify_strong_id(extended_raw)
+            .map(|c| c.extended)
+            .unwrap_or_else(|| extended_raw.to_string());
+        let classical = classify_strong_id(cols[0].trim())
+            .or_else(|| classify_strong_id(extended_raw))
+            .map(|c| c.classical)
+            .unwrap_or_default();
         let lemma = cols[3].trim();
         let translit = cols[4].trim();
         let pos = cols[5].trim();
