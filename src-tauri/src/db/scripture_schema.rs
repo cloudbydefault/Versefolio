@@ -2,7 +2,7 @@ use crate::error::AppResult;
 use rusqlite::Connection;
 
 pub const CORPUS_PARSER_VERSION: &str = "0.1.2-usfm-2";
-pub const SCRIPTURE_SCHEMA_VERSION: i64 = 5;
+pub const SCRIPTURE_SCHEMA_VERSION: i64 = 6;
 
 #[derive(Debug, Default, Clone)]
 pub struct ImportStats {
@@ -118,7 +118,8 @@ pub fn ensure_schema_v2(conn: &Connection) -> AppResult<()> {
     migrate_scripture(conn)?;
     ensure_lexical_schema_v3(conn)?;
     ensure_lexical_schema_v4(conn)?;
-    ensure_lexical_schema_v5(conn)
+    ensure_lexical_schema_v5(conn)?;
+    ensure_lexical_schema_v6(conn)
 }
 
 pub fn ensure_lexical_schema_v3(conn: &Connection) -> AppResult<()> {
@@ -231,6 +232,42 @@ pub fn ensure_lexical_schema_v5(conn: &Connection) -> AppResult<()> {
     );
     conn.execute(
         "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '5')",
+        [],
+    )?;
+    Ok(())
+}
+
+pub fn ensure_lexical_schema_v6(conn: &Connection) -> AppResult<()> {
+    let ver: i64 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(5);
+    if ver >= 6 {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS translation_word_annotations (
+            annotation_key TEXT PRIMARY KEY,
+            edition_id TEXT NOT NULL REFERENCES editions(id),
+            osis_id TEXT NOT NULL REFERENCES books(osis_id),
+            chapter INTEGER NOT NULL,
+            verse_label TEXT NOT NULL,
+            word_index INTEGER NOT NULL,
+            surface TEXT NOT NULL,
+            strong_ids TEXT NOT NULL,
+            source_ref TEXT NOT NULL DEFAULT '',
+            UNIQUE (edition_id, osis_id, chapter, verse_label, word_index)
+        );
+        CREATE INDEX IF NOT EXISTS idx_trans_ann_verse
+            ON translation_word_annotations(edition_id, osis_id, chapter, verse_label);
+        ",
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '6')",
         [],
     )?;
     Ok(())

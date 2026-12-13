@@ -1,5 +1,6 @@
 use crate::db::versification::map_verse_between_editions;
 use crate::error::AppResult;
+use crate::import::strong_ids::classify_strong_id;
 use crate::models::{LexiconEntry, LexiconOccurrence, OlToken};
 use crate::search::normalize::normalize_latin;
 use rusqlite::{params, Connection};
@@ -139,15 +140,24 @@ pub fn search_strong_occurrences(
     offset: u32,
     limit: u32,
 ) -> AppResult<Vec<OlToken>> {
-    let pattern = format!("{}%", strong.trim());
+    let key = strong.trim().to_uppercase();
+    let (classical, extended) = if let Some(c) = classify_strong_id(&key) {
+        (c.classical.clone(), c.extended.clone())
+    } else {
+        (key.clone(), key.clone())
+    };
+    let like_suffix = format!("{extended}%");
     let (sql, ed) = if let Some(e) = edition_id {
         (
             "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
-             WHERE edition_id = ?1 AND (strong_extended LIKE ?2 OR strong_classical LIKE ?2)
-             ORDER BY osis_id, chapter, verse, position LIMIT ?3 OFFSET ?4",
+             WHERE edition_id = ?1 AND (
+                strong_classical = ?2 OR strong_extended = ?3
+                OR strong_classical = ?3 OR strong_extended = ?4
+                OR strong_extended LIKE ?5)
+             ORDER BY osis_id, chapter, verse, position LIMIT ?6 OFFSET ?7",
             Some(e),
         )
     } else {
@@ -156,16 +166,24 @@ pub fn search_strong_occurrences(
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
-             WHERE strong_extended LIKE ?1 OR strong_classical LIKE ?1
-             ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?2 OFFSET ?3",
+             WHERE strong_classical = ?1 OR strong_extended = ?2
+                OR strong_classical = ?2 OR strong_extended = ?3
+                OR strong_extended LIKE ?4
+             ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?5 OFFSET ?6",
             None,
         )
     };
     let mut stmt = conn.prepare(sql)?;
     let rows = if let Some(e) = ed {
-        stmt.query_map(params![e, pattern, limit, offset], map_token)?
+        stmt.query_map(
+            params![e, key, extended, classical, like_suffix, limit, offset],
+            map_token,
+        )?
     } else {
-        stmt.query_map(params![pattern, limit, offset], map_token)?
+        stmt.query_map(
+            params![key, extended, classical, like_suffix, limit, offset],
+            map_token,
+        )?
     };
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

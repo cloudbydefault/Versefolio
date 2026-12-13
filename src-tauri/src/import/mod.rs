@@ -9,3 +9,4 @@ pub mod sblgnt;
 pub mod greek_align;
 pub mod strong_ids;
 pub mod stepbible;
+pub mod translation_annotations;

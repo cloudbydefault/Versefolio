@@ -78,6 +78,13 @@ fn lookup_map(
     let mut stmt = conn.prepare(
         "SELECT chapter_b, verse_b, mapping_kind, note FROM versification_mappings
          WHERE tradition_a=?1 AND tradition_b=?2 AND osis_id=?3 AND chapter_a=?4 AND verse_a=?5
+         ORDER BY CASE mapping_kind
+           WHEN 'one_to_one' THEN 0
+           WHEN 'bridge' THEN 1
+           WHEN 'many_to_one' THEN 2
+           WHEN 'one_to_many' THEN 3
+           WHEN 'range_bridge' THEN 4
+           ELSE 5 END
          LIMIT 1",
     )?;
     let mut rows = stmt.query(params![from_t, to_t, osis_id, chapter, verse])?;

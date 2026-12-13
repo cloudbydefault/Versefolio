@@ -6,9 +6,9 @@
 - Corpus build may emit `lexical.jsonl` via `import/lexical_extract.rs` for **local validation only**.
 - **Not included** in release `scripture.sqlite` or redistribution artifacts.
 
-## Licensing status
+## Licensing status (0.2.2 audit)
 
-Independent **redistribution rights for French word-level Strong annotations** are **unverified**. STEPBible CC BY covers TBESH/TBESG/TAGNT annotations, not the LSG translation text or its embedded Strong mapping.
+Independent **redistribution rights for French word-level Strong annotations** remain **unverified**. Local USFM inspection (`30-JOLfraLSG.usfm`, etc.) shows `\w word|strong="H3068"\w*` markup consistent with eBible-style Strong embeds; no `copr.htm` was found in the pinned `fraLSG_usfm` tree. STEPBible CC BY covers TBESH/TBESG/TAGNT — **not** LSG text or its embedded Strong mapping.
 
 Before any optional annotated-translation feature:
 
@@ -26,4 +26,6 @@ Before any optional annotated-translation feature:
 ## What Versefolio provides today
 
 - Original-language Strong via TAGNT/TAHOT + TBESH/TBESG.
-- Translation reading via BSB/LSG without per-word French/English Strong overlay.
+- Clean LSG/BSB display text in the default bundle.
+- **Optional** user import → `translation_word_annotations` + **Strong's** reading mode (LSG1910 only).
+- Command: `import_translation_annotations_jsonl` with path to `data/generated/lsg_strong_markup.jsonl` after `npm run build:corpus`.

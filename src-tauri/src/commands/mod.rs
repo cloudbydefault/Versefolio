@@ -4,6 +4,9 @@ use crate::db::lexical::{
     morphology_expansion as db_morphology_expansion,
     search_strong_occurrences as db_search_strong_occurrences,
 };
+use crate::db::translation_annotations::{
+    edition_has_annotations, import_jsonl, list_chapter_annotations,
+};
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
@@ -18,7 +21,8 @@ use crate::db::workspace::{
 use crate::models::{
     AppInitStatus, BookInfo, ChapterMeta, ChapterNavResult, EditionInfo, LibraryDiagnostics,
     LexiconEntry, LexiconOccurrence, OlToken, SearchHit, SearchPageResult, SearchSuggestion,
-    SpaceItemDetail, SpaceSummary, TagInfo, VerseDetail, VerseLabelMeta, VerseRef,
+    SpaceItemDetail, SpaceSummary, TagInfo, TranslationWordAnnotation, VerseDetail, VerseLabelMeta,
+    VerseRef,
 };
 use crate::state::AppState;
 use tauri::State;
@@ -405,4 +409,35 @@ pub fn settings_set(
 ) -> Result<(), String> {
     let conn = state.workspace.lock().unwrap();
     set_setting(&conn, &key, &value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn edition_has_translation_strong(
+    edition_id: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let conn = state.scripture.lock().unwrap();
+    edition_has_annotations(&conn, &edition_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn read_translation_annotations(
+    edition_id: String,
+    osis_id: String,
+    chapter: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<TranslationWordAnnotation>, String> {
+    let conn = state.scripture.lock().unwrap();
+    list_chapter_annotations(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+/// Optional local import of word-level Strong markup (JSONL); not bundled in release builds.
+#[tauri::command]
+pub fn import_translation_annotations_jsonl(
+    edition_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<u64, String> {
+    let conn = state.scripture.lock().unwrap();
+    import_jsonl(&conn, &edition_id, std::path::Path::new(&path)).map_err(|e| e.to_string())
 }

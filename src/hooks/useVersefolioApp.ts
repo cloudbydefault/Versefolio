@@ -48,6 +48,10 @@ export function useVersefolioApp() {
   const [chapter, setChapter] = useState(3);
   const [chapterVerses, setChapterVerses] = useState<VerseDetail[]>([]);
   const [olChapterTokens, setOlChapterTokens] = useState<OlToken[]>([]);
+  const [translationAnnotations, setTranslationAnnotations] = useState<
+    import("../types").TranslationWordAnnotation[]
+  >([]);
+  const [editionStrongAvailable, setEditionStrongAvailable] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
@@ -137,6 +141,17 @@ export function useVersefolioApp() {
     } else {
       setOlChapterTokens([]);
     }
+    if (ed === "LSG1910") {
+      try {
+        setTranslationAnnotations(
+          await api.readTranslationAnnotations(ed, book, ch),
+        );
+      } catch {
+        setTranslationAnnotations([]);
+      }
+    } else {
+      setTranslationAnnotations([]);
+    }
     const key = `last_read:${ed}`;
     void api.settingsSet(key, JSON.stringify({ osis_id: book, chapter: ch }));
     return verses;
@@ -172,6 +187,10 @@ export function useVersefolioApp() {
         }
         setOsisId(startBook);
         setChapter(startChapter);
+        void api
+          .editionHasTranslationStrong("LSG1910")
+          .then(setEditionStrongAvailable)
+          .catch(() => setEditionStrongAvailable(false));
         await loadChapter(status.default_edition_id, startBook, startChapter);
       } catch (e) {
         setError(String(e));
@@ -345,6 +364,34 @@ export function useVersefolioApp() {
 
   const onTokenClick = (token: OlToken) => {
     setInspector({ type: "token", token });
+  };
+
+  const onAnnotatedWordClick = (
+    ann: import("../types").TranslationWordAnnotation,
+  ) => {
+    const first = ann.strong_ids.split(/[,/]/)[0]?.trim() ?? "";
+    if (!first) return;
+    setInspector({
+      type: "token",
+      token: {
+        token_key: ann.annotation_key,
+        edition_id: ann.edition_id,
+        osis_id: ann.osis_id,
+        chapter: ann.chapter,
+        verse: Number.parseInt(ann.verse_label, 10) || 0,
+        verse_label: ann.verse_label,
+        position: String(ann.word_index),
+        surface_text: ann.surface,
+        transliteration: "",
+        gloss_en: "",
+        strong_classical: first,
+        strong_extended: first,
+        morphology: "",
+        language: first.startsWith("H") ? "heb" : "grc",
+        alignment_status: "translation_annotation",
+        alignment_source_key: ann.source_ref,
+      },
+    });
   };
 
   const addLexicalToSpace = async (strong: string, lemma?: string, language?: string, label?: string) => {
@@ -579,6 +626,8 @@ export function useVersefolioApp() {
     chapter,
     chapterVerses,
     olChapterTokens,
+    translationAnnotations,
+    editionStrongAvailable,
     searchQuery,
     setSearchQuery,
     searchResults,
@@ -623,6 +672,7 @@ export function useVersefolioApp() {
     setCreateSpaceOpen,
     onVerseClick,
     onTokenClick,
+    onAnnotatedWordClick,
     openStrongHit,
     addLexicalToSpace,
     clearSelection,

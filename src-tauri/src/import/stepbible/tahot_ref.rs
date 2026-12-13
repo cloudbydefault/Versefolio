@@ -30,12 +30,17 @@ pub fn parse_tahot_line_ref(ref_part: &str) -> Option<TahotRef> {
     })
 }
 
-pub fn verse_sort_key(verse_label: &str) -> u32 {
+/// Leading verse number from STEPBible `verse_label` (e.g. `0(3.1)` → 0, `7(9.6)` → 7).
+/// Returns `None` when the label has no leading digits (invalid for import).
+pub fn verse_sort_key(verse_label: &str) -> Option<u32> {
     let digits: String = verse_label
         .chars()
         .take_while(|c| c.is_ascii_digit())
         .collect();
-    digits.parse().unwrap_or(0)
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 #[cfg(test)]
@@ -47,19 +52,31 @@ mod tests {
         let r = parse_tahot_line_ref("Gen.5.31.2#01=L").unwrap();
         assert_eq!(r.chapter, 5);
         assert_eq!(r.verse_label, "31.2");
-        assert_eq!(verse_sort_key(&r.verse_label), 31);
+        assert_eq!(verse_sort_key(&r.verse_label), Some(31));
     }
 
     #[test]
     fn parenthetical_label() {
         let r = parse_tahot_line_ref("Isa.9.7(9.6)#01=L").unwrap();
         assert_eq!(r.verse_label, "7(9.6)");
-        assert_eq!(verse_sort_key(&r.verse_label), 7);
+        assert_eq!(verse_sort_key(&r.verse_label), Some(7));
     }
 
     #[test]
     fn simple_verse() {
         let r = parse_tahot_line_ref("Gen.1.1#07=L").unwrap();
         assert_eq!(r.verse_label, "1");
+    }
+
+    #[test]
+    fn psalm_superscription_zero() {
+        let r = parse_tahot_line_ref("Psa.3.0(3.1)#01=L").unwrap();
+        assert_eq!(r.verse_label, "0(3.1)");
+        assert_eq!(verse_sort_key(&r.verse_label), Some(0));
+    }
+
+    #[test]
+    fn no_leading_digit_is_none() {
+        assert_eq!(verse_sort_key("title"), None);
     }
 }

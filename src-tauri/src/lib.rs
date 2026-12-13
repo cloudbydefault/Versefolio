@@ -54,6 +54,9 @@ pub fn run() {
             commands::spaces_get_tags,
             commands::settings_get,
             commands::settings_set,
+            commands::edition_has_translation_strong,
+            commands::read_translation_annotations,
+            commands::import_translation_annotations_jsonl,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

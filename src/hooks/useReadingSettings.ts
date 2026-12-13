@@ -8,6 +8,8 @@ export interface ReadingSettings {
   maxWidth: number;
   readingMode: ReadingMode;
   olFontSize: number;
+  /** Show inline Strong numbers in Strong's reading mode */
+  showStrongNumbers: boolean;
 }
 
 export const DEFAULT: ReadingSettings = {
@@ -17,6 +19,7 @@ export const DEFAULT: ReadingSettings = {
   maxWidth: 72,
   readingMode: "translation",
   olFontSize: 20,
+  showStrongNumbers: true,
 };
 
 const KEY = "vf-reading-settings";

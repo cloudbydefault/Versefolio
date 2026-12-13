@@ -14,6 +14,7 @@ import type {
   LexiconEntry,
   LexiconOccurrence,
   OlToken,
+  TranslationWordAnnotation,
   VerseDetail,
   VerseRef,
 } from "../types";
@@ -107,6 +108,16 @@ export const api = {
       offset: offset ?? 0,
       limit: limit ?? 50,
     }),
+  editionHasTranslationStrong: (editionId: string) =>
+    invoke<boolean>("edition_has_translation_strong", { editionId }),
+  readTranslationAnnotations: (editionId: string, osisId: string, chapter: number) =>
+    invoke<TranslationWordAnnotation[]>("read_translation_annotations", {
+      editionId,
+      osisId,
+      chapter,
+    }),
+  importTranslationAnnotationsJsonl: (editionId: string, path: string) =>
+    invoke<number>("import_translation_annotations_jsonl", { editionId, path }),
   spacesList: () => invoke<SpaceSummary[]>("spaces_list"),
   spacesCreate: (name: string, note?: string) =>
     invoke<SpaceSummary>("spaces_create", { name, note: note ?? null }),

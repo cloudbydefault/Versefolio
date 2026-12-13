@@ -40,7 +40,24 @@ export interface OlToken {
   alignment_source_key?: string;
 }
 
-export type ReadingMode = "translation" | "original" | "parallel" | "interlinear";
+export type ReadingMode =
+  | "translation"
+  | "original"
+  | "parallel"
+  | "interlinear"
+  | "strongs";
+
+export interface TranslationWordAnnotation {
+  annotation_key: string;
+  edition_id: string;
+  osis_id: string;
+  chapter: number;
+  verse_label: string;
+  word_index: number;
+  surface: string;
+  strong_ids: string;
+  source_ref: string;
+}
 
 export interface VerseRef {
   edition_id: string;

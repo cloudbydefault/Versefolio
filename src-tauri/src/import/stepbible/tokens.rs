@@ -98,10 +98,9 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
                 None => continue,
             };
             let chapter = tref.chapter;
-            let verse = verse_sort_key(&tref.verse_label);
-            if verse == 0 {
+            let Some(verse) = verse_sort_key(&tref.verse_label) else {
                 continue;
-            }
+            };
             let position = tref.position.clone();
             let cols: Vec<&str> = rest.split('\t').collect();
             if cols.is_empty() {
@@ -209,10 +208,9 @@ fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) ->
                 None => continue,
             };
             let chapter = tref.chapter;
-            let verse = verse_sort_key(&verse_label);
-            if verse == 0 {
+            let Some(verse) = verse_sort_key(&verse_label) else {
                 continue;
-            }
+            };
             let cols: Vec<&str> = rest.split('\t').collect();
             if cols.len() < 5 {
                 continue;

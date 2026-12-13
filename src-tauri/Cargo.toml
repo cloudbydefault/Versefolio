@@ -1,6 +1,6 @@
 [package]
 name = "versefolio"
-version = "0.2.1-beta.1"
+version = "0.2.2-beta.1"
 description = "Versefolio — Scripture Research & Study Workspace"
 authors = ["Versefolio Contributors"]
 edition = "2021"
@@ -29,6 +29,14 @@ path = "src/bin/audit_corpus.rs"
 [[bin]]
 name = "audit_greek_align"
 path = "src/bin/audit_greek_align.rs"
+
+[[bin]]
+name = "repair_corpus_post"
+path = "src/bin/repair_corpus_post.rs"
+
+[[bin]]
+name = "run_greek_overlay"
+path = "src/bin/run_greek_overlay.rs"
 
 
 [build-dependencies]

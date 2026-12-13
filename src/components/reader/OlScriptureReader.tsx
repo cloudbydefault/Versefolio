@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { ReadingSettings } from "../../hooks/useReadingSettings";
 import { detectScriptDirection } from "../../lib/scriptDirection";
-import type { OlToken, VerseDetail } from "../../types";
+import type { OlToken, TranslationWordAnnotation, VerseDetail } from "../../types";
 import { verseKey } from "../../types";
 
 function tokensByVerse(tokens: OlToken[]) {
@@ -23,27 +23,44 @@ export function OlScriptureReader({
   chapter,
   verses,
   olTokens,
+  translationAnnotations,
   selection,
   settings,
   scrollToVerseKey,
   onScrollDone,
   onVerseClick,
   onTokenClick,
+  onAnnotatedWordClick,
 }: {
   editionId: string;
   bookTitle: string;
   chapter: number;
   verses: VerseDetail[];
   olTokens: OlToken[];
+  translationAnnotations: TranslationWordAnnotation[];
   selection: Set<string>;
   settings: ReadingSettings;
   scrollToVerseKey?: string | null;
   onScrollDone?: () => void;
   onVerseClick: (v: VerseDetail, ev: React.MouseEvent) => void;
   onTokenClick: (token: OlToken) => void;
+  onAnnotatedWordClick: (ann: TranslationWordAnnotation) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const byVerse = useMemo(() => tokensByVerse(olTokens), [olTokens]);
+  const annByVerse = useMemo(() => {
+    const map = new Map<string, TranslationWordAnnotation[]>();
+    for (const a of translationAnnotations) {
+      const key = a.verse_label;
+      const list = map.get(key) ?? [];
+      list.push(a);
+      map.set(key, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.word_index - b.word_index);
+    }
+    return map;
+  }, [translationAnnotations]);
   const mode = settings.readingMode;
 
   useEffect(() => {
@@ -101,6 +118,17 @@ export function OlScriptureReader({
               </button>
               {mode === "translation" && (
                 <p className={`verse-line__text dir-${trDir}`}>{v.display_text}</p>
+              )}
+              {mode === "strongs" && (
+                <StrongsVerseText
+                  verse={v}
+                  annotations={
+                    annByVerse.get(String(v.verse_label ?? v.verse)) ?? []
+                  }
+                  showNumbers={settings.showStrongNumbers}
+                  dir={trDir}
+                  onAnnotatedWordClick={onAnnotatedWordClick}
+                />
               )}
               {mode === "original" && tokens.length > 0 && (
                 <p className={`verse-line__text dir-${olDir}`}>
@@ -161,6 +189,51 @@ function TokenButton({
     >
       {token.surface_text}
     </button>
+  );
+}
+
+function StrongsVerseText({
+  verse,
+  annotations,
+  showNumbers,
+  dir,
+  onAnnotatedWordClick,
+}: {
+  verse: VerseDetail;
+  annotations: TranslationWordAnnotation[];
+  showNumbers: boolean;
+  dir: "ltr" | "rtl";
+  onAnnotatedWordClick: (ann: TranslationWordAnnotation) => void;
+}) {
+  if (annotations.length === 0) {
+    return (
+      <p className={`verse-line__text dir-${dir}`}>
+        {verse.display_text}
+        <span className="vf-muted"> (no word-level Strong annotations imported for this verse)</span>
+      </p>
+    );
+  }
+  return (
+    <p className={`verse-line__text verse-line__text--strongs dir-${dir}`}>
+      {annotations.map((a) => (
+        <button
+          key={a.annotation_key}
+          type="button"
+          className="strongs-word"
+          title={`Source markup: ${a.strong_ids}`}
+          onClick={() => onAnnotatedWordClick(a)}
+        >
+          {a.surface}
+          {showNumbers && a.strong_ids ? (
+            <span className="strongs-word__id">{a.strong_ids.split(/[,/]/)[0]}</span>
+          ) : null}
+        </button>
+      ))}
+      <span className="vf-muted strongs-partial-note">
+        {" "}
+        (partial coverage — unannotated words not shown separately)
+      </span>
+    </p>
   );
 }
 

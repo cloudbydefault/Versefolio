@@ -43,7 +43,7 @@ pub fn step_book_to_osis(step: &str) -> Option<&'static str> {
         "Mrk" => "Mark",
         "Luk" => "Luke",
         "Jhn" => "John",
-        "Act" => "Acts",
+        "Act" | "Acts" => "Acts",
         "Rom" => "Rom",
         "1Co" => "1Cor",
         "2Co" => "2Cor",

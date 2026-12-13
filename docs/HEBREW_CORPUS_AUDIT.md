@@ -5,7 +5,7 @@ Policy: **Leningrad-family base readings** (`=L` and `L…` variant notations pe
 ## Executive summary
 
 - Source (L-family): **304,142** tokens, **23,270** distinct `(chapter, verse_label)` keys, **39** OSIS books.
-- Imported `TAHOT`: **303,666** tokens, **23,150** verse labels (Δ -120 vs source keys; see per-book table).
+- Imported `TAHOT`: **304,142** tokens, **23,270** verse labels (Δ +0 vs source keys; see per-book table).
 - **0.2.1 parsing:** composite `verse_label` strings (e.g. `31.2`, `7(9.6)`) are retained; legacy integer-only parsing dropped ~2k keys and inflated the ~21k figure.
 
 ## Per-book inventory
@@ -46,7 +46,7 @@ Policy: **Leningrad-family base readings** (`=L` and `L…` variant notations pe
 | Num | 36 | 1289 | 16402 | 1289 | 16402 | 0 |
 | Obad | 1 | 21 | 290 | 21 | 290 | 0 |
 | Prov | 31 | 915 | 6843 | 915 | 6843 | 0 |
-| Ps | 150 | 2581 | 19509 | 2461 | 19033 | -120 |
+| Ps | 150 | 2581 | 19509 | 2581 | 19509 | 0 |
 | Ruth | 4 | 85 | 1281 | 85 | 1281 | 0 |
 | Song | 8 | 117 | 1245 | 117 | 1245 | 0 |
 | Zech | 14 | 211 | 3121 | 211 | 3121 | 0 |

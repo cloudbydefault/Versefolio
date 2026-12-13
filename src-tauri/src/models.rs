@@ -185,6 +185,20 @@ pub struct LexiconOccurrence {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslationWordAnnotation {
+    pub annotation_key: String,
+    pub edition_id: String,
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse_label: String,
+    pub word_index: u32,
+    pub surface: String,
+    /// One or more Strong ids from source, comma-separated when multiple.
+    pub strong_ids: String,
+    pub source_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OlToken {
     pub token_key: String,
     pub edition_id: String,

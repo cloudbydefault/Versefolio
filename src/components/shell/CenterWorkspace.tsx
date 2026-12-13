@@ -153,7 +153,25 @@ export function CenterWorkspace({ app }: { app: App }) {
             <option value="original">Original language</option>
             <option value="parallel">Parallel</option>
             <option value="interlinear">Interlinear</option>
+            <option
+              value="strongs"
+              disabled={!app.editionStrongAvailable || app.editionId !== "LSG1910"}
+            >
+              Strong&apos;s (LSG annotations)
+            </option>
           </Select>
+          {settings.readingMode === "strongs" && (
+            <label className="vf-inline-check">
+              <input
+                type="checkbox"
+                checked={settings.showStrongNumbers}
+                onChange={(e) =>
+                  setSettings({ ...settings, showStrongNumbers: e.target.checked })
+                }
+              />
+              Show Strong numbers
+            </label>
+          )}
         </div>
       )}
 
@@ -172,12 +190,14 @@ export function CenterWorkspace({ app }: { app: App }) {
               chapter={app.chapter}
               verses={app.chapterVerses}
               olTokens={app.olChapterTokens}
+              translationAnnotations={app.translationAnnotations}
               selection={app.selection}
               settings={settings}
               scrollToVerseKey={app.scrollToVerseKey}
               onScrollDone={() => app.setScrollToVerseKey(null)}
               onVerseClick={(v, ev) => app.onVerseClick(v, app.editionId, ev)}
               onTokenClick={app.onTokenClick}
+              onAnnotatedWordClick={app.onAnnotatedWordClick}
             />
             <SelectionToolbar
               count={app.selectedRefs.length}
