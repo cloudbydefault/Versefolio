@@ -287,15 +287,16 @@ fn build_vocabulary(conn: &Connection) -> AppResult<()> {
 }
 
 fn write_manifest(conn: &Connection, opts: &BuildOptions, stats: &ImportStats) -> AppResult<()> {
+    let fingerprint = crate::import::validate::corpus_content_fingerprint(conn)?;
     conn.execute("DELETE FROM import_manifest", [])?;
     conn.execute(
         "INSERT INTO import_manifest (
             id, label, is_demo_fixture, fixture_sha256, imported_at,
             corpus_generation, parser_version, verse_count, book_file_count
-         ) VALUES (1, ?1, 0, ?2, datetime('now'), 2, ?3, ?4, ?5)",
+         ) VALUES (1, ?1, 0, ?2, datetime('now'), 3, ?3, ?4, ?5)",
         params![
             "Versefolio full corpus BSB + LSG1910",
-            stats.aggregate_source_sha256(),
+            fingerprint,
             CORPUS_PARSER_VERSION,
             stats.verse_count,
             stats.book_files

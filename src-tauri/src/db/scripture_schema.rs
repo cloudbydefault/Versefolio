@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const CORPUS_PARSER_VERSION: &str = "0.1.0-usfm-1";
+pub const CORPUS_PARSER_VERSION: &str = "0.1.2-usfm-2";
 pub const SCRIPTURE_SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Default, Clone)]

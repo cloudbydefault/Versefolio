@@ -38,14 +38,32 @@ fn full_corpus_search_samples() {
     let not_page = search_page(&conn, "amour NOT monde", Some("LSG1910"), None, None, 0, 50, false).unwrap();
     assert!(not_page.total_estimate > 0, "NOT search returns hits");
 
-    for typo in ["melchised", "lisedek", "habakuk"] {
+    let cases: &[(&str, &str)] = &[
+        ("Melchisedk", "melchisedek"),
+        ("Nebucadnetzar", "nebucadnetsar"),
+        ("lisedek", "melchisedek"),
+        ("Elisee", "elisee"),
+        ("Habakuk", "habacuc"),
+    ];
+    for (typo, expected_substr) in cases {
         let sug = suggest(&conn, typo, Some("LSG1910"), 12).unwrap();
-        assert!(!sug.is_empty(), "suggest for {typo}");
+        assert!(
+            !sug.is_empty(),
+            "suggest empty for {typo}: {:?}",
+            sug
+        );
+        let exp = expected_substr.to_ascii_lowercase();
+        assert!(
+            sug.iter().any(|s| normalize_suggest(&s.text).contains(&exp)),
+            "suggest for {typo}: {:?}",
+            sug
+        );
     }
-    let melch = suggest(&conn, "Melchisedk", Some("LSG1910"), 12).unwrap();
-    assert!(
-        melch.iter().any(|s| s.text.to_lowercase().contains("melchis")),
-        "Melchisedk suggests corpus spelling: {:?}",
-        melch
-    );
+}
+
+fn normalize_suggest(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
 }

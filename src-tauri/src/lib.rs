@@ -1,5 +1,5 @@
 mod commands;
-mod corpus;
+pub mod corpus;
 pub mod db;
 mod error;
 pub mod import;

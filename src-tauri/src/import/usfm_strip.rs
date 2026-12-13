@@ -1,36 +1,159 @@
-const PAIRED: &[(&str, &str)] = &[
-    ("add", "add*"),
-    ("wj", "wj*"),
-    ("nd", "nd*"),
-    ("it", "it*"),
-    ("bd", "bd*"),
-    ("f", "f*"),
-    ("x", "x*"),
-    ("ref", "ref*"),
-];
+//! Nesting-aware USFM inline stripping for verse display text.
+//!
+//! Cross-references (`\x … \x*`), footnotes (`\f … \f*`), and nested character markers
+//! (`\xo`, `\xt`, etc.) must not be confused with opening `\x` / `\f` blocks.
+
+const DROP_BLOCKS: &[&str] = &["x", "f", "fe", "fig"];
+const KEEP_BLOCKS: &[&str] = &["wj", "add", "nd", "it", "bd", "em", "sc", "qt", "bk", "tl", "k"];
 
 /// Remove USFM inline markers, footnotes, and cross-references from readable verse text.
 pub fn strip_inline_usfm(input: &str) -> String {
-    let mut s = input.to_string();
-    for _ in 0..32 {
-        let mut changed = false;
-        for (open, close) in PAIRED {
-            if let Some(start) = find_marker(&s, open) {
-                if let Some(end_rel) = s[start..].find(&format!("\\{close}")) {
-                    let end = start + end_rel + close.len() + 1;
-                    let inner = &s[start..end];
-                    let kept = extract_non_marker_text(inner, open);
-                    s = format!("{}{}{}", &s[..start], kept, &s[end..]);
-                    changed = true;
+    let parsed = render_inline(input);
+    collapse_spaces(&strip_pipe_markers(&parsed))
+}
+
+fn render_inline(input: &str) -> String {
+    let mut out = String::new();
+    let mut i = 0;
+    let bytes = input.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if let Some((name, len)) = read_marker(input, i) {
+                i += len;
+                if is_word_marker(&name) {
+                    if let Some((word, consumed)) = take_word_marker_body(input, i) {
+                        out.push_str(&word);
+                        i += consumed;
+                    }
+                    continue;
                 }
+                if is_drop_block(&name) {
+                    if let Some(consumed) = skip_balanced_block(input, i, &name) {
+                        i += consumed;
+                    }
+                    continue;
+                }
+                if is_keep_block(&name) {
+                    if let Some((inner, consumed)) = take_balanced_block_body(input, i, &name) {
+                        out.push_str(&render_inline(&inner));
+                        i += consumed;
+                    }
+                    continue;
+                }
+                // Unknown marker: drop the marker token only (content stays — safer than deleting Scripture).
+                continue;
             }
         }
-        s = remove_loose_markers(&s);
-        if !changed {
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn read_marker(s: &str, at: usize) -> Option<(String, usize)> {
+    if !s[at..].starts_with('\\') {
+        return None;
+    }
+    let mut i = at + 1;
+    let mut name = String::new();
+    if let Some(ch) = s[i..].chars().next() {
+        if ch == '+' || ch == '-' {
+            name.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    for ch in s[i..].chars() {
+        if ch.is_ascii_alphanumeric() || ch == '*' {
+            name.push(ch);
+            i += ch.len_utf8();
+        } else {
             break;
         }
     }
-    collapse_spaces(&strip_pipe_markers(&s))
+    if name.is_empty() {
+        return None;
+    }
+    Some((name, i - at))
+}
+
+fn close_name(open: &str) -> String {
+    format!("{open}*")
+}
+
+fn is_drop_block(name: &str) -> bool {
+    DROP_BLOCKS.contains(&name)
+}
+
+fn is_keep_block(name: &str) -> bool {
+    KEEP_BLOCKS.contains(&name)
+}
+
+fn is_word_marker(name: &str) -> bool {
+    name == "w" || name == "+w" || name == "-w"
+}
+
+fn is_block_open(name: &str, open: &str) -> bool {
+    name == open
+}
+
+fn is_block_close(name: &str, open: &str) -> bool {
+    name == close_name(open)
+}
+
+fn skip_balanced_block(s: &str, start: usize, open: &str) -> Option<usize> {
+    take_balanced_block_body(s, start, open).map(|(_, n)| n)
+}
+
+fn take_balanced_block_body(s: &str, start: usize, open: &str) -> Option<(String, usize)> {
+    let mut depth = 1usize;
+    let mut i = start;
+    let mut inner = String::new();
+    let bytes = s.as_bytes();
+    while i < bytes.len() && depth > 0 {
+        if bytes[i] == b'\\' {
+            if let Some((name, len)) = read_marker(s, i) {
+                if is_block_open(&name, open) {
+                    depth += 1;
+                } else if is_block_close(&name, open) {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((inner, i + len - start));
+                    }
+                }
+                inner.push_str(&s[i..i + len]);
+                i += len;
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        inner.push(ch);
+        i += ch.len_utf8();
+    }
+    None
+}
+
+fn take_word_marker_body(s: &str, start: usize) -> Option<(String, usize)> {
+    let mut i = start;
+    let bytes = s.as_bytes();
+    let body_start = i;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if let Some((name, len)) = read_marker(s, i) {
+                if name == "w*" || name == "+w*" || name == "-w*" {
+                    let body = &s[body_start..i];
+                    let word = body
+                        .split("|strong=\"")
+                        .next()
+                        .unwrap_or(body)
+                        .trim();
+                    return Some((word.to_string(), i + len - start));
+                }
+            }
+        }
+        i += 1;
+    }
+    None
 }
 
 /// Removes WordProject/USFX inline markers such as `|strong="G1063"*`.
@@ -44,49 +167,6 @@ fn strip_pipe_markers(s: &str) -> String {
                 if n == '*' {
                     break;
                 }
-            }
-            continue;
-        }
-        out.push(c);
-    }
-    out
-}
-
-fn find_marker(s: &str, marker: &str) -> Option<usize> {
-    let needle = format!("\\{marker}");
-    s.find(&needle)
-}
-
-fn extract_non_marker_text(block: &str, open: &str) -> String {
-    let after = block
-        .strip_prefix(&format!("\\{open}"))
-        .unwrap_or(block)
-        .trim_start();
-    let close_pat = format!("\\{open}*");
-    let body = after.split(&close_pat).next().unwrap_or(after);
-    // footnote bodies: drop fr/ft/fqa segments heuristically
-    if open == "f" || open == "x" {
-        return String::new();
-    }
-    collapse_spaces(body)
-}
-
-fn remove_loose_markers(s: &str) -> String {
-    let mut out = String::new();
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            let mut marker = String::new();
-            while let Some(&n) = chars.peek() {
-                if n.is_ascii_alphanumeric() || n == '+' || n == '-' {
-                    marker.push(n);
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            if marker.is_empty() {
-                out.push(c);
             }
             continue;
         }
@@ -112,4 +192,30 @@ mod tests {
         assert!(t.contains("His"));
         assert!(!t.contains("unique"));
     }
+
+    #[test]
+    fn xo_is_not_x_block_start() {
+        let raw = r"hello \x o \xo 3.16 \xt Lu 19:10. Jn 3:36.\x* world";
+        let t = strip_inline_usfm(raw);
+        assert_eq!(t, "hello world");
+    }
+
+    #[test]
+    fn john_3_16_lsg_fragment() {
+        let raw = r#"\x n \xo 3.16 \xt Ro 5:8; 8:31. 1 Jn 4:9.\x*\wj \+w Car|strong="G1063"\+w* \+w Dieu|strong="G2316"\+w* \+w a|strong="G1519"\+w* \+w tant|strong="G3779"\+w* \+w aimé|strong="G3588"\+w* \+w le|strong="G1519"\+w* \+w monde|strong="G2889"\+w* \+w qu|strong="G2443"\+w*’\+w il|strong="G1063"\+w* \+w a|strong="G1519"\+w* \+w donné|strong="G1325"\+w* \+w son|strong="G1519"\+w* \+w Fils|strong="G5207"\+w* \+w unique|strong="G3439"\+w*,\wj* \x o \xo 3.16 \xt Lu 19:10. Jn 3:36. 1 Jn 5:10.\x*\wj \+w afin|strong="G2443"\+w* \+w que|strong="G2443"\+w* \+w quiconque|strong="G3956"\+w* \+w croit|strong="G4100"\+w* \+w en|strong="G1519"\+w* \+w lui|strong="G1519"\+w* \+w ne|strong="G3361"\+w* \+w périsse|strong="G3361"\+w* \+w point|strong="G3361"\+w*, \+w mais|strong="G1063"\+w* \+w qu|strong="G2443"\+w*’\+w il|strong="G1063"\+w* \+w ait|strong="G2192"\+w* \+w la|strong="G1519"\+w* \+w vie|strong="G2222"\+w* \+w éternelle|strong="G2222"\+w*.\wj*"#;
+        let t = strip_inline_usfm(raw);
+        assert!(!t.contains("Lu 19:10"), "cross-ref leaked: {t}");
+        assert!(!t.contains("Ro 5:8"), "cross-ref leaked: {t}");
+        assert!(!t.contains("o 3.16"));
+        assert!(t.contains("Car Dieu"));
+        assert!(t.contains("vie éternelle"));
+    }
+
+    #[test]
+    fn nested_x_inside_wj_still_drops_x() {
+        let raw = r"\wj before \x o \xo 1.1 \xt Gen.\x* after\wj*";
+        let t = strip_inline_usfm(raw);
+        assert_eq!(t, "before after");
+    }
+
 }

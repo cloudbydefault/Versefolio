@@ -1,7 +1,6 @@
+use crate::corpus::manifest::{manifests_differ, read_corpus_manifest, CorpusManifest};
 use crate::db::{open_connection, sqlite_file_backup};
-use crate::db::scripture::{
-    is_demo_fixture, migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus,
-};
+use crate::db::scripture::{migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus};
 use crate::db::workspace::backup_workspace_db;
 use crate::error::{AppError, AppResult};
 use rusqlite::Connection;
@@ -47,12 +46,17 @@ pub fn prepare_scripture_database(
     };
 
     if scripture_path.exists() {
-        migrate_scripture(&open_connection(scripture_path)?)?;
-        let demo = is_demo_fixture(&open_connection(scripture_path)?)?;
+        let installed_conn = open_connection(scripture_path)?;
+        migrate_scripture(&installed_conn)?;
         if let Some(ref bundle) = bundled {
-            if demo {
-                report = upgrade_demo_to_bundle(scripture_path, workspace_path, bundle)?;
-                return Ok(report);
+            let installed_m = read_corpus_manifest(&installed_conn).ok();
+            let bundle_conn = open_connection(bundle)?;
+            migrate_scripture(&bundle_conn)?;
+            if let (Some(inst), Ok(bun)) = (installed_m, read_corpus_manifest(&bundle_conn)) {
+                if manifests_differ(&inst, &bun) {
+                    report = upgrade_to_bundle(scripture_path, workspace_path, bundle, &inst, &bun)?;
+                    return Ok(report);
+                }
             }
         }
         if needs_seed(&open_connection(scripture_path)?)? {
@@ -86,10 +90,12 @@ pub fn prepare_scripture_database(
     Ok(report)
 }
 
-fn upgrade_demo_to_bundle(
+pub fn upgrade_to_bundle(
     scripture_path: &Path,
     workspace_path: &Path,
     bundle: &Path,
+    _from: &CorpusManifest,
+    to: &CorpusManifest,
 ) -> AppResult<CorpusUpgradeReport> {
     let staging = scripture_path.with_extension("sqlite.staging");
     if staging.exists() {
@@ -121,13 +127,21 @@ fn upgrade_demo_to_bundle(
     let workspace = open_connection(workspace_path)?;
     let (checked, unresolved) = verify_captures(&scripture, &workspace)?;
 
+    let from_label = if _from.is_demo {
+        "demo corpus"
+    } else {
+        "previous full corpus"
+    };
     Ok(CorpusUpgradeReport {
         upgraded: true,
         workspace_backed_up: workspace_path.exists(),
         captures_checked: checked,
         captures_unresolved: unresolved,
         message: format!(
-            "Upgraded from demo corpus to full library. {unresolved} of {checked} captured verse(s) could not be resolved."
+            "Upgraded {from_label} to parser {} / fingerprint {}… (gen {}). {unresolved} of {checked} captured verse(s) unresolved.",
+            to.parser_version,
+            &to.content_fingerprint[..to.content_fingerprint.len().min(12)],
+            to.corpus_generation
         ),
     })
 }

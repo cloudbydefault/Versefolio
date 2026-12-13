@@ -147,6 +147,12 @@ fn collect_vocab(
         });
     }
 
+    if norm.len() >= 4 {
+        let head_len = norm.len().saturating_sub(3).clamp(4, norm.len());
+        let head_like = format!("{}%", &norm[..head_len]);
+        fuzzy_rank_tokens(conn, edition_id, norm, &head_like, 160, out)?;
+    }
+
     if norm.len() >= 5 {
         let tail = &norm[1..];
         let tail_like = format!("%{tail}%");
@@ -192,19 +198,60 @@ fn collect_vocab(
         )?;
         for row in rows {
             let token = row?;
-            let n = normalize_latin(&token);
-            if let Some(dist) = damerau_levenshtein(norm, &n, MAX_DIST) {
-                if dist > 0 {
-                    out.push(SearchSuggestion {
-                        text: token.clone(),
-                        kind: "fuzzy".into(),
-                        rank: rank_for("fuzzy") + dist as i32,
-                    });
-                }
-            }
+            push_fuzzy_token(norm, &token, out);
         }
     }
     Ok(())
+}
+
+fn fuzzy_rank_tokens(
+    conn: &Connection,
+    edition_id: &str,
+    norm: &str,
+    like_pattern: &str,
+    limit: u32,
+    out: &mut Vec<SearchSuggestion>,
+) -> AppResult<()> {
+    let mut stmt = conn.prepare(
+        "SELECT token FROM search_vocabulary
+         WHERE edition_id = ?1 AND token LIKE ?2
+         ORDER BY frequency DESC LIMIT ?3",
+    )?;
+    for row in stmt.query_map(params![edition_id, like_pattern, limit], |r| {
+        r.get::<_, String>(0)
+    })? {
+        push_fuzzy_token(norm, &row?, out);
+    }
+    Ok(())
+}
+
+fn push_fuzzy_token(norm: &str, token: &str, out: &mut Vec<SearchSuggestion>) {
+    let n = normalize_latin(token);
+    if n == norm {
+        out.push(SearchSuggestion {
+            text: token.to_string(),
+            kind: "exact".into(),
+            rank: rank_for("exact"),
+        });
+        return;
+    }
+    if n.starts_with(norm) {
+        out.push(SearchSuggestion {
+            text: token.to_string(),
+            kind: "prefix".into(),
+            rank: rank_for("prefix"),
+        });
+        return;
+    }
+    if let Some(dist) = damerau_levenshtein(norm, &n, MAX_DIST) {
+        if dist > 0 {
+            out.push(SearchSuggestion {
+                text: token.to_string(),
+                kind: "fuzzy".into(),
+                rank: rank_for("fuzzy") + dist as i32,
+            });
+        }
+    }
 }
 
 pub fn no_results_alternatives(
