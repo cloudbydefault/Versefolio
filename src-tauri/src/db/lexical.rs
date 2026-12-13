@@ -1,0 +1,152 @@
+use crate::error::AppResult;
+use crate::models::{LexiconEntry, LexiconOccurrence, OlToken};
+use crate::search::normalize::normalize_latin;
+use rusqlite::{params, Connection};
+
+pub fn lexicon_lookup(conn: &Connection, strong: &str) -> AppResult<Option<LexiconEntry>> {
+    let key = strong.trim();
+    let mut stmt = conn.prepare(
+        "SELECT strong_extended, strong_classical, language, lemma, transliteration, pos,
+                gloss_brief, definition, source_dataset
+         FROM lexicon_senses WHERE strong_extended = ?1 OR strong_classical = ?1 LIMIT 1",
+    )?;
+    let mut rows = stmt.query(params![key])?;
+    if let Some(row) = rows.next()? {
+        return Ok(Some(map_lexicon(row)?));
+    }
+    Ok(None)
+}
+
+pub fn lexicon_search(
+    conn: &Connection,
+    query: &str,
+    language: Option<&str>,
+    limit: u32,
+) -> AppResult<Vec<LexiconEntry>> {
+    let norm = normalize_latin(query);
+    let like = format!("%{norm}%");
+    if let Some(lang) = language {
+        let mut stmt = conn.prepare(
+            "SELECT strong_extended, strong_classical, language, lemma, transliteration, pos,
+                    gloss_brief, definition, source_dataset
+             FROM lexicon_senses
+             WHERE language = ?1 AND (search_key LIKE ?2 OR strong_classical LIKE ?2 OR strong_extended LIKE ?2)
+             ORDER BY LENGTH(lemma) LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![lang, like, limit], map_lexicon)?;
+        return Ok(rows.collect::<Result<Vec<_>, _>>()?);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT strong_extended, strong_classical, language, lemma, transliteration, pos,
+                gloss_brief, definition, source_dataset
+         FROM lexicon_senses
+         WHERE search_key LIKE ?1 OR strong_classical LIKE ?1 OR strong_extended LIKE ?1
+         ORDER BY LENGTH(lemma) LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![like, limit], map_lexicon)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn lexicon_occurrences(
+    conn: &Connection,
+    strong_extended: &str,
+) -> AppResult<Vec<LexiconOccurrence>> {
+    let mut stmt = conn.prepare(
+        "SELECT edition_id, word_count, verse_count FROM lexicon_occurrences
+         WHERE strong_extended = ?1 OR strong_extended LIKE ?2",
+    )?;
+    let pattern = format!("{strong_extended}%");
+    let rows = stmt.query_map(params![strong_extended, pattern], |r| {
+        Ok(LexiconOccurrence {
+            edition_id: r.get(0)?,
+            word_count: r.get(1)?,
+            verse_count: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn get_ol_chapter(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+) -> AppResult<Vec<OlToken>> {
+    let mut stmt = conn.prepare(
+        "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+         FROM ol_tokens
+         WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
+         ORDER BY verse, position",
+    )?;
+    let rows = stmt.query_map(params![edition_id, osis_id, chapter], map_token)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn search_strong_occurrences(
+    conn: &Connection,
+    strong: &str,
+    edition_id: Option<&str>,
+    offset: u32,
+    limit: u32,
+) -> AppResult<Vec<OlToken>> {
+    let pattern = format!("{}%", strong.trim());
+    let (sql, ed) = if let Some(e) = edition_id {
+        (
+            "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+             FROM ol_tokens
+             WHERE edition_id = ?1 AND (strong_extended LIKE ?2 OR strong_classical LIKE ?2)
+             ORDER BY osis_id, chapter, verse, position LIMIT ?3 OFFSET ?4",
+            Some(e),
+        )
+    } else {
+        (
+            "SELECT token_key, edition_id, osis_id, chapter, verse, position, surface_text,
+                    transliteration, gloss_en, strong_classical, strong_extended, morphology, language
+             FROM ol_tokens
+             WHERE strong_extended LIKE ?1 OR strong_classical LIKE ?1
+             ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?2 OFFSET ?3",
+            None,
+        )
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = if let Some(e) = ed {
+        stmt.query_map(params![e, pattern, limit, offset], map_token)?
+    } else {
+        stmt.query_map(params![pattern, limit, offset], map_token)?
+    };
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn map_lexicon(row: &rusqlite::Row<'_>) -> rusqlite::Result<LexiconEntry> {
+    Ok(LexiconEntry {
+        strong_extended: row.get(0)?,
+        strong_classical: row.get(1)?,
+        language: row.get(2)?,
+        lemma: row.get(3)?,
+        transliteration: row.get(4)?,
+        pos: row.get(5)?,
+        gloss_brief: row.get(6)?,
+        definition: row.get(7)?,
+        source_dataset: row.get(8)?,
+    })
+}
+
+fn map_token(row: &rusqlite::Row<'_>) -> rusqlite::Result<OlToken> {
+    Ok(OlToken {
+        token_key: row.get(0)?,
+        edition_id: row.get(1)?,
+        osis_id: row.get(2)?,
+        chapter: row.get(3)?,
+        verse: row.get(4)?,
+        position: row.get(5)?,
+        surface_text: row.get(6)?,
+        transliteration: row.get(7)?,
+        gloss_en: row.get(8)?,
+        strong_classical: row.get(9)?,
+        strong_extended: row.get(10)?,
+        morphology: row.get(11)?,
+        language: row.get(12)?,
+    })
+}

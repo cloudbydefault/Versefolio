@@ -13,6 +13,7 @@ import { ScriptureReader } from "../reader/ScriptureReader";
 import { SelectionToolbar } from "../reader/SelectionToolbar";
 import { Button, Input, Label, Select } from "../ui";
 import { AboutPanel } from "./AboutPanel";
+import { LexiconWorkspace } from "./LexiconWorkspace";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -30,6 +31,7 @@ export function CenterWorkspace({ app }: { app: App }) {
           {app.centerView === "scripture" && "Scripture"}
           {app.centerView === "space" && "Space"}
           {app.centerView === "tags" && "Tags"}
+          {app.centerView === "lexicon" && "Lexicon"}
           {app.centerView === "about" && "Library"}
         </div>
 
@@ -162,6 +164,15 @@ export function CenterWorkspace({ app }: { app: App }) {
               onDragStart={app.startDragSelection}
             />
           </>
+        )}
+
+        {!app.loading && app.centerView === "lexicon" && (
+          <LexiconWorkspace
+            onOpenOccurrence={(_editionId, osisId, chapter, verse) => {
+              void app.navigateTo(osisId, chapter, verse);
+              app.setCenterView("scripture");
+            }}
+          />
         )}
 
         {!app.loading && app.centerView === "space" && (

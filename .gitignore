@@ -37,5 +37,7 @@ versefolio-tauri-scaffold/
 
 # Downloaded scripture sources (large; local only)
 data/sources/usfm/
+data/sources/stepbible/_upstream/
+data/sources/stepbible/*.txt
 data/generated/
 docs/_strongs_audit_data.txt

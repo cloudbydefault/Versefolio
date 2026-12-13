@@ -11,6 +11,9 @@ import type {
   SpaceItemDetail,
   SpaceSummary,
   TagInfo,
+  LexiconEntry,
+  LexiconOccurrence,
+  OlToken,
   VerseDetail,
   VerseRef,
 } from "../types";
@@ -75,6 +78,25 @@ export const api = {
     }),
   libraryDiagnostics: () =>
     invoke<LibraryDiagnostics>("get_library_diagnostics"),
+  lexiconLookup: (strong: string) =>
+    invoke<LexiconEntry | null>("lexicon_entry_lookup", { strong }),
+  lexiconSearch: (query: string, language?: string, limit?: number) =>
+    invoke<LexiconEntry[]>("lexicon_entries_search", {
+      query,
+      language: language ?? null,
+      limit: limit ?? 30,
+    }),
+  lexiconOccurrences: (strongExtended: string) =>
+    invoke<LexiconOccurrence[]>("lexicon_entry_occurrences", { strongExtended }),
+  readOlChapter: (editionId: string, osisId: string, chapter: number) =>
+    invoke<OlToken[]>("read_ol_chapter", { editionId, osisId, chapter }),
+  searchStrong: (strong: string, editionId?: string, offset?: number, limit?: number) =>
+    invoke<OlToken[]>("search_strong_occurrences", {
+      strong,
+      editionId: editionId ?? null,
+      offset: offset ?? 0,
+      limit: limit ?? 50,
+    }),
   spacesList: () => invoke<SpaceSummary[]>("spaces_list"),
   spacesCreate: (name: string, note?: string) =>
     invoke<SpaceSummary>("spaces_create", { name, note: note ?? null }),

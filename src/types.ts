@@ -1,7 +1,43 @@
 export type ThemeMode = "system" | "light" | "dark";
 
 /** Primary center workspace modes */
-export type CenterView = "search" | "scripture" | "tags" | "about" | "space";
+export type CenterView = "search" | "scripture" | "tags" | "about" | "space" | "lexicon";
+
+export interface LexiconEntry {
+  strong_extended: string;
+  strong_classical: string;
+  language: string;
+  lemma: string;
+  transliteration: string;
+  pos: string;
+  gloss_brief: string;
+  definition: string;
+  source_dataset: string;
+}
+
+export interface LexiconOccurrence {
+  edition_id: string;
+  word_count: number;
+  verse_count: number;
+}
+
+export interface OlToken {
+  token_key: string;
+  edition_id: string;
+  osis_id: string;
+  chapter: number;
+  verse: number;
+  position: string;
+  surface_text: string;
+  transliteration: string;
+  gloss_en: string;
+  strong_classical: string;
+  strong_extended: string;
+  morphology: string;
+  language: string;
+}
+
+export type ReadingMode = "translation" | "original" | "parallel" | "interlinear";
 
 export interface VerseRef {
   edition_id: string;

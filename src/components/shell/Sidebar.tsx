@@ -50,8 +50,8 @@ export function Sidebar({ app }: { app: App }) {
           <SidebarLink
             icon={<BookOpen size={16} />}
             label="Lexicon"
-            disabled
-            hint="Milestone 0.2"
+            current={app.centerView === "lexicon"}
+            onClick={() => app.setCenterView("lexicon")}
           />
           <SidebarLink
             icon={<Tags size={16} />}

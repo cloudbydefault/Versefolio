@@ -153,3 +153,40 @@ pub struct UndoPayload {
     pub space_id: String,
     pub removed_item: SpaceItemDetail,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LexiconEntry {
+    pub strong_extended: String,
+    pub strong_classical: String,
+    pub language: String,
+    pub lemma: String,
+    pub transliteration: String,
+    pub pos: String,
+    pub gloss_brief: String,
+    pub definition: String,
+    pub source_dataset: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LexiconOccurrence {
+    pub edition_id: String,
+    pub word_count: u64,
+    pub verse_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OlToken {
+    pub token_key: String,
+    pub edition_id: String,
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse: u32,
+    pub position: String,
+    pub surface_text: String,
+    pub transliteration: String,
+    pub gloss_en: String,
+    pub strong_classical: String,
+    pub strong_extended: String,
+    pub morphology: String,
+    pub language: String,
+}

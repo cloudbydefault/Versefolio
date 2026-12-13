@@ -2,7 +2,7 @@ use crate::error::AppResult;
 use rusqlite::Connection;
 
 pub const CORPUS_PARSER_VERSION: &str = "0.1.2-usfm-2";
-pub const SCRIPTURE_SCHEMA_VERSION: i64 = 2;
+pub const SCRIPTURE_SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug, Default, Clone)]
 pub struct ImportStats {
@@ -115,7 +115,63 @@ pub fn migrate_scripture(conn: &Connection) -> AppResult<()> {
 }
 
 pub fn ensure_schema_v2(conn: &Connection) -> AppResult<()> {
-    migrate_scripture(conn)
+    migrate_scripture(conn)?;
+    ensure_lexical_schema_v3(conn)
+}
+
+pub fn ensure_lexical_schema_v3(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS lexicon_senses (
+            strong_extended TEXT PRIMARY KEY,
+            strong_classical TEXT NOT NULL,
+            language TEXT NOT NULL,
+            lemma TEXT NOT NULL,
+            transliteration TEXT NOT NULL DEFAULT '',
+            pos TEXT NOT NULL DEFAULT '',
+            gloss_brief TEXT NOT NULL DEFAULT '',
+            definition TEXT NOT NULL DEFAULT '',
+            source_dataset TEXT NOT NULL,
+            search_key TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_lexicon_classical ON lexicon_senses(strong_classical);
+        CREATE INDEX IF NOT EXISTS idx_lexicon_search ON lexicon_senses(search_key);
+        CREATE TABLE IF NOT EXISTS ol_tokens (
+            token_key TEXT PRIMARY KEY,
+            edition_id TEXT NOT NULL REFERENCES editions(id),
+            osis_id TEXT NOT NULL REFERENCES books(osis_id),
+            chapter INTEGER NOT NULL,
+            verse INTEGER NOT NULL,
+            position TEXT NOT NULL,
+            surface_text TEXT NOT NULL,
+            transliteration TEXT NOT NULL DEFAULT '',
+            gloss_en TEXT NOT NULL DEFAULT '',
+            strong_classical TEXT NOT NULL DEFAULT '',
+            strong_extended TEXT NOT NULL DEFAULT '',
+            morphology TEXT NOT NULL DEFAULT '',
+            language TEXT NOT NULL,
+            reading_flag TEXT NOT NULL DEFAULT '',
+            witness_note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_ol_tokens_verse ON ol_tokens(edition_id, osis_id, chapter, verse, position);
+        CREATE INDEX IF NOT EXISTS idx_ol_tokens_strong ON ol_tokens(strong_extended);
+        CREATE TABLE IF NOT EXISTS lexicon_occurrences (
+            edition_id TEXT NOT NULL,
+            strong_extended TEXT NOT NULL,
+            word_count INTEGER NOT NULL,
+            verse_count INTEGER NOT NULL,
+            PRIMARY KEY (edition_id, strong_extended)
+        );
+        CREATE TABLE IF NOT EXISTS morphology_expansions (
+            code TEXT NOT NULL,
+            language TEXT NOT NULL,
+            expansion TEXT NOT NULL,
+            PRIMARY KEY (code, language)
+        );
+        INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '3');
+        ",
+    )?;
+    Ok(())
 }
 
 fn ensure_verse_label_column(conn: &Connection) -> AppResult<()> {

@@ -1,3 +1,7 @@
+use crate::db::lexical::{
+    get_ol_chapter, lexicon_lookup, lexicon_occurrences, lexicon_search,
+    search_strong_occurrences as db_search_strong_occurrences,
+};
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
@@ -10,8 +14,8 @@ use crate::db::workspace::{
 };
 use crate::models::{
     AppInitStatus, BookInfo, ChapterMeta, ChapterNavResult, EditionInfo, LibraryDiagnostics,
-    SearchHit, SearchPageResult, SearchSuggestion, SpaceItemDetail, SpaceSummary, TagInfo,
-    VerseDetail, VerseLabelMeta, VerseRef,
+    LexiconEntry, LexiconOccurrence, OlToken, SearchHit, SearchPageResult, SearchSuggestion,
+    SpaceItemDetail, SpaceSummary, TagInfo, VerseDetail, VerseLabelMeta, VerseRef,
 };
 use crate::state::AppState;
 use tauri::State;
@@ -96,6 +100,63 @@ pub fn get_verse_labels(
 ) -> Result<Vec<VerseLabelMeta>, String> {
     let conn = state.scripture.lock().unwrap();
     list_verse_labels(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn lexicon_entry_lookup(strong: String, state: State<'_, AppState>) -> Result<Option<LexiconEntry>, String> {
+    let conn = state.scripture.lock().unwrap();
+    lexicon_lookup(&conn, &strong).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn lexicon_entries_search(
+    query: String,
+    language: Option<String>,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<LexiconEntry>, String> {
+    let conn = state.scripture.lock().unwrap();
+    lexicon_search(&conn, &query, language.as_deref(), limit.unwrap_or(30))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn lexicon_entry_occurrences(
+    strong_extended: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<LexiconOccurrence>, String> {
+    let conn = state.scripture.lock().unwrap();
+    lexicon_occurrences(&conn, &strong_extended).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn read_ol_chapter(
+    edition_id: String,
+    osis_id: String,
+    chapter: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<OlToken>, String> {
+    let conn = state.scripture.lock().unwrap();
+    get_ol_chapter(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn search_strong_occurrences(
+    strong: String,
+    edition_id: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<OlToken>, String> {
+    let conn = state.scripture.lock().unwrap();
+    db_search_strong_occurrences(
+        &conn,
+        &strong,
+        edition_id.as_deref(),
+        offset.unwrap_or(0),
+        limit.unwrap_or(50),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

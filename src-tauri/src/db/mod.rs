@@ -1,3 +1,4 @@
+pub mod lexical;
 pub mod scripture;
 pub mod scripture_schema;
 pub mod workspace;
