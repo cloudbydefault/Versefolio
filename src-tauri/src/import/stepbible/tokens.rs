@@ -6,7 +6,8 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 const TAHOT_EDITION: &str = "TAHOT";
-const TAGNT_EDITION: &str = "TAGNT-NA28";
+pub const TAGNT_NA28_EDITION: &str = "TAGNT-NA28";
+pub const STEP_GNT_SBL_EDITION: &str = "STEP-GNT-SBL";
 
 pub struct TokenImportStats {
     pub hebrew_tokens: u64,
@@ -29,10 +30,21 @@ pub fn register_original_editions(conn: &Connection) -> AppResult<()> {
         "INSERT OR REPLACE INTO editions (id, label, language, versification, license_note, source_url)
          VALUES (?1, ?2, ?3, 'osis', ?4, ?5)",
         params![
-            TAGNT_EDITION,
-            "STEP Greek NT (TAGNT NA28 witness)",
+            STEP_GNT_SBL_EDITION,
+            "STEP TAGNT (SBLGNT-alignment lexical witness)",
             "grc",
-            "CC BY 4.0; Tyndale House / STEP Bible TAGNT — base text: tokens present in NA28",
+            "CC BY 4.0 annotations only; not a substitute for SBLGNT redistribution rights",
+            "https://github.com/STEPBible/STEPBible-Data"
+        ],
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO editions (id, label, language, versification, license_note, source_url)
+         VALUES (?1, ?2, ?3, 'osis', ?4, ?5)",
+        params![
+            TAGNT_NA28_EDITION,
+            "STEP TAGNT (NA28 witness — research, not for redistribution)",
+            "grc",
+            "Research reconstruction; NA28 text rights not granted — do not redistribute",
             "https://github.com/STEPBible/STEPBible-Data"
         ],
     )?;
@@ -128,17 +140,40 @@ fn import_tahot_file(conn: &Connection, path: &Path) -> AppResult<u64> {
     Ok(count)
 }
 
-pub fn import_tagnt_files(conn: &Connection, paths: &[PathBuf]) -> AppResult<u64> {
+pub fn import_tagnt_sbl_lexical(conn: &Connection, paths: &[PathBuf]) -> AppResult<u64> {
+    register_original_editions(conn)?;
     let mut count = 0u64;
-    conn.execute("DELETE FROM ol_tokens WHERE edition_id = ?1", params![TAGNT_EDITION])?;
+    conn.execute(
+        "DELETE FROM ol_tokens WHERE edition_id = ?1",
+        params![STEP_GNT_SBL_EDITION],
+    )?;
     for path in paths {
-        count += import_tagnt_file(conn, path)?;
+        count += import_tagnt_file(conn, path, EditionWitness::SblAlignment)?;
     }
-    update_occurrence_counts(conn, TAGNT_EDITION)?;
+    update_occurrence_counts(conn, STEP_GNT_SBL_EDITION)?;
     Ok(count)
 }
 
-fn import_tagnt_file(conn: &Connection, path: &Path) -> AppResult<u64> {
+pub fn import_tagnt_na28_research(conn: &Connection, paths: &[PathBuf]) -> AppResult<u64> {
+    register_original_editions(conn)?;
+    let mut count = 0u64;
+    conn.execute(
+        "DELETE FROM ol_tokens WHERE edition_id = ?1",
+        params![TAGNT_NA28_EDITION],
+    )?;
+    for path in paths {
+        count += import_tagnt_file(conn, path, EditionWitness::Na28)?;
+    }
+    update_occurrence_counts(conn, TAGNT_NA28_EDITION)?;
+    Ok(count)
+}
+
+enum EditionWitness {
+    SblAlignment,
+    Na28,
+}
+
+fn import_tagnt_file(conn: &Connection, path: &Path, witness: EditionWitness) -> AppResult<u64> {
     let f = File::open(path).map_err(|e| AppError::msg(format!("open {path:?}: {e}")))?;
     let reader = BufReader::new(f);
     let tx = conn.unchecked_transaction()?;
@@ -183,20 +218,32 @@ fn import_tagnt_file(conn: &Connection, path: &Path) -> AppResult<u64> {
             if cols.len() < 5 {
                 continue;
             }
-            let has_na28 = cols.iter().skip(3).any(|c| c.contains("NA28"));
-            if !has_na28 {
-                continue;
-            }
+            let (edition_id, reading_flag) = match witness {
+                EditionWitness::Na28 => {
+                    let ok = cols.iter().skip(3).any(|c| c.contains("NA28"));
+                    if !ok {
+                        continue;
+                    }
+                    (TAGNT_NA28_EDITION, "NA28")
+                }
+                EditionWitness::SblAlignment => {
+                    let ok = cols.iter().skip(3).any(|c| c.contains("+SBL+"));
+                    if !ok {
+                        continue;
+                    }
+                    (STEP_GNT_SBL_EDITION, "SBL")
+                }
+            };
             let (surface, translit) = split_greek_surface(cols[0].trim());
             let gloss = cols[1].trim();
             let strong_morph = cols[2].trim();
             let lemma_field = cols.get(3).unwrap_or(&"").trim();
             let (classical, extended) = parse_greek_strong(strong_morph);
             let morph = strong_morph.split('=').nth(1).unwrap_or("").to_string();
-            let token_key = format!("{TAGNT_EDITION}:{osis}:{chapter}:{verse}:{position}");
+            let token_key = format!("{edition_id}:{osis}:{chapter}:{verse}:{position}");
             stmt.execute(params![
                 token_key,
-                TAGNT_EDITION,
+                edition_id,
                 osis,
                 chapter,
                 verse,
@@ -208,7 +255,7 @@ fn import_tagnt_file(conn: &Connection, path: &Path) -> AppResult<u64> {
                 extended,
                 morph,
                 "grc",
-                "NA28",
+                reading_flag,
                 lemma_field
             ])?;
             count += 1;
@@ -254,7 +301,34 @@ fn parse_strong_field(field: &str) -> (String, String) {
     (classical, extended)
 }
 
-fn update_occurrence_counts(conn: &Connection, edition_id: &str) -> AppResult<()> {
+/// Copy Strong/morphology/gloss from STEP SBL witness onto SBLGNT tokens by verse position.
+pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
+    use crate::import::sblgnt::SBLGNT_EDITION;
+    let updated = conn.execute(
+        "UPDATE ol_tokens AS s SET
+            transliteration = COALESCE(NULLIF((SELECT t.transliteration FROM ol_tokens t
+                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
+                  AND t.verse = s.verse AND t.position = s.position), ''), s.transliteration),
+            gloss_en = COALESCE(NULLIF((SELECT t.gloss_en FROM ol_tokens t
+                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
+                  AND t.verse = s.verse AND t.position = s.position), ''), s.gloss_en),
+            strong_classical = COALESCE(NULLIF((SELECT t.strong_classical FROM ol_tokens t
+                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
+                  AND t.verse = s.verse AND t.position = s.position), ''), s.strong_classical),
+            strong_extended = COALESCE(NULLIF((SELECT t.strong_extended FROM ol_tokens t
+                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
+                  AND t.verse = s.verse AND t.position = s.position), ''), s.strong_extended),
+            morphology = COALESCE(NULLIF((SELECT t.morphology FROM ol_tokens t
+                WHERE t.edition_id = ?2 AND t.osis_id = s.osis_id AND t.chapter = s.chapter
+                  AND t.verse = s.verse AND t.position = s.position), ''), s.morphology)
+         WHERE s.edition_id = ?1",
+        params![SBLGNT_EDITION, STEP_GNT_SBL_EDITION],
+    )?;
+    update_occurrence_counts(conn, SBLGNT_EDITION)?;
+    Ok(updated as u64)
+}
+
+pub fn update_occurrence_counts(conn: &Connection, edition_id: &str) -> AppResult<()> {
     conn.execute(
         "DELETE FROM lexicon_occurrences WHERE edition_id = ?1",
         params![edition_id],

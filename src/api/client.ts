@@ -115,6 +115,24 @@ export const api = {
       verses,
       note: note ?? null,
     }),
+  spacesAddLexicalItem: (
+    spaceId: string,
+    strong: string,
+    lemma?: string,
+    language?: string,
+    label?: string,
+    note?: string,
+  ) =>
+    invoke<SpaceItemDetail>("spaces_add_lexical_item", {
+      spaceId,
+      strong,
+      lemma: lemma ?? null,
+      language: language ?? null,
+      label: label ?? null,
+      note: note ?? null,
+    }),
+  morphologyExpansion: (code: string, language: string) =>
+    invoke<string | null>("morphology_expansion_lookup", { code, language }),
   spacesUpdateItemNote: (itemId: string, note: string | null) =>
     invoke<void>("spaces_update_item_note", { itemId, note }),
   spacesRemoveItem: (itemId: string) =>

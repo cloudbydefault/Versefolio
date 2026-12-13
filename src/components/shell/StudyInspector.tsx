@@ -2,7 +2,7 @@ import { PanelRightClose } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
-import type { SpaceItemDetail, SpaceSummary } from "../../types";
+import type { OlToken, SpaceItemDetail, SpaceSummary } from "../../types";
 import { verseKey } from "../../types";
 import { TagChipEditor } from "../ui/TagChipEditor";
 import { Button, Input, Label, Textarea } from "../ui";
@@ -47,6 +47,10 @@ export function StudyInspector({
               app.setTags(await api.tagsList());
             }}
           />
+        )}
+
+        {app.inspector.type === "token" && (
+          <TokenInspectorPanel token={app.inspector.token} app={app} />
         )}
 
         {app.inspector.type === "item" && (
@@ -169,6 +173,71 @@ function SpaceInspectorPanel({
   );
 }
 
+function TokenInspectorPanel({
+  token,
+  app,
+}: {
+  token: OlToken;
+  app: App;
+}) {
+  const [entry, setEntry] = useState<Awaited<ReturnType<typeof api.lexiconLookup>>>(null);
+  const [morph, setMorph] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      if (token.strong_extended) {
+        setEntry(await api.lexiconLookup(token.strong_extended));
+      } else {
+        setEntry(null);
+      }
+      if (token.morphology) {
+        const lang = token.language === "heb" || token.language === "arc" ? "heb" : "grc";
+        setMorph(await api.morphologyExpansion(token.morphology, lang));
+      } else {
+        setMorph(null);
+      }
+    })();
+  }, [token]);
+
+  return (
+    <FormBlock title="Word study">
+      <p
+        className="scripture-block"
+        dir={token.language === "heb" || token.language === "arc" ? "rtl" : "ltr"}
+        style={{ fontSize: 20 }}
+      >
+        {token.surface_text}
+      </p>
+      {token.transliteration && <p className="vf-muted">{token.transliteration}</p>}
+      {token.strong_extended && <p className="vf-mono">{token.strong_extended}</p>}
+      {token.gloss_en && <p>{token.gloss_en}</p>}
+      {token.morphology && (
+        <p>
+          <span className="vf-mono">{token.morphology}</span>
+          {morph ? ` — ${morph}` : null}
+        </p>
+      )}
+      {entry && (
+        <p dangerouslySetInnerHTML={{ __html: entry.gloss_brief || entry.definition.slice(0, 280) }} />
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() =>
+          void app.addLexicalToSpace(
+            token.strong_extended || token.surface_text,
+            entry?.lemma,
+            token.language,
+            token.surface_text,
+          )
+        }
+      >
+        Add to Space
+      </Button>
+    </FormBlock>
+  );
+}
+
 function ItemInspectorPanel({
   item,
   allTags,
@@ -189,6 +258,9 @@ function ItemInspectorPanel({
 
   return (
     <FormBlock title="Capture">
+      {item.item_kind === "lexical" && (
+        <p className="vf-mono">{item.lexical_strong}</p>
+      )}
       {item.verses.map((v) => (
         <header key={verseKey(v)} className="capture-card__ref" style={{ marginBottom: 8 }}>
           <strong>

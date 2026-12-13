@@ -39,5 +39,6 @@ versefolio-tauri-scaffold/
 data/sources/usfm/
 data/sources/stepbible/_upstream/
 data/sources/stepbible/*.txt
+data/sources/sblgnt/_upstream/
 data/generated/
 docs/_strongs_audit_data.txt

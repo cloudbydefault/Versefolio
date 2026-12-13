@@ -7,10 +7,12 @@ import {
   selectRange,
   toggleInSet,
 } from "../lib/selection";
+import { isStrongQuery, olEditionForBook } from "../lib/olEdition";
 import type {
   AppInitStatus,
   BookInfo,
   CenterView,
+  OlToken,
   SearchHit,
   SearchSuggestion,
   SpaceItemDetail,
@@ -29,6 +31,7 @@ export type InspectorTarget =
   | { type: "space"; spaceId: string }
   | { type: "item"; item: SpaceItemDetail }
   | { type: "selection" }
+  | { type: "token"; token: OlToken }
   | { type: "none" };
 
 export function useVersefolioApp() {
@@ -44,6 +47,7 @@ export function useVersefolioApp() {
   const [osisId, setOsisId] = useState("John");
   const [chapter, setChapter] = useState(3);
   const [chapterVerses, setChapterVerses] = useState<VerseDetail[]>([]);
+  const [olChapterTokens, setOlChapterTokens] = useState<OlToken[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
@@ -64,6 +68,8 @@ export function useVersefolioApp() {
   });
   const [searching, setSearching] = useState(false);
   const [lastSearchQuery, setLastSearchQuery] = useState("");
+  const [strongSearchResults, setStrongSearchResults] = useState<OlToken[]>([]);
+  const [searchLexical, setSearchLexical] = useState(false);
   const [scrollToVerseKey, setScrollToVerseKey] = useState<string | null>(null);
   const searchReq = useRef(0);
 
@@ -109,21 +115,28 @@ export function useVersefolioApp() {
     }
   }, [activeSpaceId]);
 
-  const loadChapter = useCallback(
-    async (ed: string, book: string, ch: number) => {
-      const verses = await api.readChapter(ed, book, ch);
-      setChapterVerses(verses);
-      if (verses.length === 0) {
-        setError("This chapter is not available in the active library.");
-      } else {
-        setError(null);
+  const loadChapter = useCallback(async (ed: string, book: string, ch: number) => {
+    const verses = await api.readChapter(ed, book, ch);
+    setChapterVerses(verses);
+    if (verses.length === 0) {
+      setError("This chapter is not available in the active library.");
+    } else {
+      setError(null);
+    }
+    const olEd = olEditionForBook(book);
+    if (olEd) {
+      try {
+        setOlChapterTokens(await api.readOlChapter(olEd, book, ch));
+      } catch {
+        setOlChapterTokens([]);
       }
-      const key = `last_read:${ed}`;
-      void api.settingsSet(key, JSON.stringify({ osis_id: book, chapter: ch }));
-      return verses;
-    },
-    [],
-  );
+    } else {
+      setOlChapterTokens([]);
+    }
+    const key = `last_read:${ed}`;
+    void api.settingsSet(key, JSON.stringify({ osis_id: book, chapter: ch }));
+    return verses;
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -326,6 +339,24 @@ export function useVersefolioApp() {
     }
   };
 
+  const onTokenClick = (token: OlToken) => {
+    setInspector({ type: "token", token });
+  };
+
+  const addLexicalToSpace = async (strong: string, lemma?: string, language?: string, label?: string) => {
+    if (!activeSpaceId) {
+      setCreateSpaceOpen(true);
+      return;
+    }
+    try {
+      await api.spacesAddLexicalItem(activeSpaceId, strong, lemma, language, label);
+      setToast({ kind: "message", text: "Lexical entry added to Space.", tone: "success" });
+      await refreshSpaces();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const runSearch = async (offset = 0, edition = editionId) => {
     if (!searchQuery.trim()) return;
     const reqId = ++searchReq.current;
@@ -335,18 +366,41 @@ export function useVersefolioApp() {
       clearSelection();
     }
     try {
-      const page = await api.searchPage(searchQuery, edition, offset, 50, {
-        testament: searchTestament || undefined,
-        sort: searchSort,
-      });
-      if (reqId !== searchReq.current) return;
-      setSearchResults(page.hits);
-      setSearchTotal(page.total_estimate);
-      setSearchOffset(offset);
-      setLastSearchQuery(searchQuery.trim());
-      setMatchTerms(page.match_terms);
-      setNoResultSuggestions(page.suggestions ?? []);
-      setCenterView("search");
+      const q = searchQuery.trim();
+      if (isStrongQuery(q)) {
+        const olEd =
+          searchTestament === "OT"
+            ? "TAHOT"
+            : searchTestament === "NT"
+              ? "SBLGNT"
+              : undefined;
+        const hits = await api.searchStrong(q, olEd, offset, 50);
+        if (reqId !== searchReq.current) return;
+        setStrongSearchResults(hits);
+        setSearchResults([]);
+        setSearchLexical(true);
+        setSearchTotal(hits.length + offset);
+        setSearchOffset(offset);
+        setLastSearchQuery(q);
+        setMatchTerms([q]);
+        setNoResultSuggestions([]);
+        setCenterView("search");
+      } else {
+        const page = await api.searchPage(searchQuery, edition, offset, 50, {
+          testament: searchTestament || undefined,
+          sort: searchSort,
+        });
+        if (reqId !== searchReq.current) return;
+        setSearchResults(page.hits);
+        setStrongSearchResults([]);
+        setSearchLexical(false);
+        setSearchTotal(page.total_estimate);
+        setSearchOffset(offset);
+        setLastSearchQuery(q);
+        setMatchTerms(page.match_terms);
+        setNoResultSuggestions(page.suggestions ?? []);
+        setCenterView("search");
+      }
       if (offset === 0) {
         const q = searchQuery.trim();
         setSearchHistory((prev) => {
@@ -471,7 +525,27 @@ export function useVersefolioApp() {
     setToast({ kind: "message", text: "Space deleted.", tone: "default" });
   };
 
+  const openStrongHit = async (hit: OlToken) => {
+    setCenterView("scripture");
+    await loadChapter(editionId, hit.osis_id, hit.chapter);
+    setOsisId(hit.osis_id);
+    setChapter(hit.chapter);
+    const key = verseKey({
+      edition_id: editionId,
+      osis_id: hit.osis_id,
+      chapter: hit.chapter,
+      verse: hit.verse,
+    });
+    setScrollToVerseKey(key);
+    onTokenClick(hit);
+  };
+
   const openCaptureInReader = async (item: SpaceItemDetail) => {
+    if (item.item_kind === "lexical") {
+      setCenterView("lexicon");
+      setInspector({ type: "item", item });
+      return;
+    }
     const v = item.verses[0];
     if (!v) return;
     setEditionId(v.edition_id);
@@ -500,6 +574,7 @@ export function useVersefolioApp() {
     osisId,
     chapter,
     chapterVerses,
+    olChapterTokens,
     searchQuery,
     setSearchQuery,
     searchResults,
@@ -514,6 +589,8 @@ export function useVersefolioApp() {
     setSearchSort,
     matchTerms,
     noResultSuggestions,
+    strongSearchResults,
+    searchLexical,
     searchHistory,
     clearSearchHistory,
     scrollToVerseKey,
@@ -541,6 +618,9 @@ export function useVersefolioApp() {
     createSpaceOpen,
     setCreateSpaceOpen,
     onVerseClick,
+    onTokenClick,
+    openStrongHit,
+    addLexicalToSpace,
     clearSelection,
     startDragSelection,
     addSelectionToSpace,

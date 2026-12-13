@@ -38,6 +38,9 @@ Build command: `npm run build:corpus`
 
 ## Planned additional sources
 
-- **Original languages & lexicon (0.2+):** STEPBible-Data (CC BY 4.0) — https://github.com/STEPBible/STEPBible-Data
+- **Original languages & lexicon (0.2+):** STEPBible-Data (CC BY 4.0) — https://github.com/STEPBible/STEPBible-Data  
+  Annotations (lexicon, Strong, morphology witnesses) are CC BY; they do **not** grant NA28 text redistribution rights.
+- **Greek NT display text (0.2+):** SBL Greek New Testament (CC BY 4.0) — https://github.com/Faithlife/SBLGNT and https://sblgnt.com/license/  
+  See `docs/GREEK_EDITIONS.md` and `data/sources/sblgnt/ACQUISITION.json`.
 
 Independent Strong’s concordance data may require separate licensing; do not assume USFM `strong=` attributes are public domain.

@@ -5,4 +5,5 @@ pub mod osis;
 pub mod usfm_parse;
 pub mod usfm_strip;
 pub mod validate;
+pub mod sblgnt;
 pub mod stepbible;

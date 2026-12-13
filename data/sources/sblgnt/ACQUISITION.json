@@ -1,0 +1,9 @@
+{
+  "upstream_url": "https://github.com/Faithlife/SBLGNT.git",
+  "upstream_ref": "v1.2",
+  "retrieved_utc": "2026-12-13",
+  "license": "CC BY 4.0",
+  "attribution": "Society of Biblical Literature; Logos Bible Software — see https://sblgnt.com/license/",
+  "redistribution_note": "Official SBLGNT XML is the redistributable Greek NT display text in Versefolio bundles.",
+  "parser_version": "0.2-sblgnt-xml-1"
+}

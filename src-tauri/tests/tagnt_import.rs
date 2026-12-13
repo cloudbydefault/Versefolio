@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use versefolio_lib::db::open_connection;
 use versefolio_lib::db::scripture_schema::{ensure_schema_v2, migrate_scripture};
 use versefolio_lib::import::osis::CANONICAL_ORDER;
-use versefolio_lib::import::stepbible::tokens::{import_tagnt_files, register_original_editions};
+use versefolio_lib::import::stepbible::tokens::{
+    import_tagnt_na28_research, register_original_editions,
+};
 use rusqlite::params;
 
 #[test]
@@ -25,6 +27,6 @@ fn tagnt_import_mat_jhn_counts() {
         .unwrap();
     }
     register_original_editions(&conn).unwrap();
-    let n = import_tagnt_files(&conn, &[path]).unwrap();
+    let n = import_tagnt_na28_research(&conn, &[path]).unwrap();
     assert!(n > 10_000, "expected many Greek tokens, got {n}");
 }

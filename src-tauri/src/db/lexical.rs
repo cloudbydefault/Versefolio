@@ -133,6 +133,25 @@ fn map_lexicon(row: &rusqlite::Row<'_>) -> rusqlite::Result<LexiconEntry> {
     })
 }
 
+pub fn morphology_expansion(
+    conn: &Connection,
+    code: &str,
+    language: &str,
+) -> AppResult<Option<String>> {
+    let c = code.trim();
+    if c.is_empty() {
+        return Ok(None);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT expansion FROM morphology_expansions WHERE code = ?1 AND language = ?2 LIMIT 1",
+    )?;
+    let mut rows = stmt.query(params![c, language])?;
+    if let Some(row) = rows.next()? {
+        return Ok(Some(row.get(0)?));
+    }
+    Ok(None)
+}
+
 fn map_token(row: &rusqlite::Row<'_>) -> rusqlite::Result<OlToken> {
     Ok(OlToken {
         token_key: row.get(0)?,

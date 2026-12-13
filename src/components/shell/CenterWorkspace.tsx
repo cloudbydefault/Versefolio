@@ -9,7 +9,7 @@ import { verseKey } from "../../types";
 import { useReadingSettings } from "../../hooks/useReadingSettings";
 import { highlightLatinText } from "../../lib/highlight";
 import { BookChapterPopover } from "../reader/BookChapterPopover";
-import { ScriptureReader } from "../reader/ScriptureReader";
+import { OlScriptureReader } from "../reader/OlScriptureReader";
 import { SelectionToolbar } from "../reader/SelectionToolbar";
 import { Button, Input, Label, Select } from "../ui";
 import { AboutPanel } from "./AboutPanel";
@@ -129,6 +129,23 @@ export function CenterWorkspace({ app }: { app: App }) {
             value={settings.maxWidth}
             onChange={(e) => setSettings({ ...settings, maxWidth: Number(e.target.value) })}
           />
+          <Label htmlFor="reading-mode">Reading mode</Label>
+          <Select
+            id="reading-mode"
+            aria-label="Reading mode"
+            value={settings.readingMode}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                readingMode: e.target.value as typeof settings.readingMode,
+              })
+            }
+          >
+            <option value="translation">Translation</option>
+            <option value="original">Original language</option>
+            <option value="parallel">Parallel</option>
+            <option value="interlinear">Interlinear</option>
+          </Select>
         </div>
       )}
 
@@ -141,16 +158,18 @@ export function CenterWorkspace({ app }: { app: App }) {
 
         {!app.loading && app.centerView === "scripture" && (
           <>
-            <ScriptureReader
+            <OlScriptureReader
               editionId={app.editionId}
               bookTitle={app.currentBookName}
               chapter={app.chapter}
               verses={app.chapterVerses}
+              olTokens={app.olChapterTokens}
               selection={app.selection}
               settings={settings}
               scrollToVerseKey={app.scrollToVerseKey}
               onScrollDone={() => app.setScrollToVerseKey(null)}
               onVerseClick={(v, ev) => app.onVerseClick(v, app.editionId, ev)}
+              onTokenClick={app.onTokenClick}
             />
             <SelectionToolbar
               count={app.selectedRefs.length}
@@ -172,6 +191,9 @@ export function CenterWorkspace({ app }: { app: App }) {
               void app.navigateTo(osisId, chapter, verse);
               app.setCenterView("scripture");
             }}
+            onAddToSpace={(strong, lemma, language, label) =>
+              void app.addLexicalToSpace(strong, lemma, language, label)
+            }
           />
         )}
 
@@ -211,7 +233,7 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
             ref={app.searchRef}
             className="search-hero__input"
             type="search"
-            placeholder="Search words or type a reference — John 3:16, foi AND amour"
+            placeholder="Search words, H7225 / G26, or John 3:16"
             aria-label="Search Scripture"
             value={app.searchQuery}
             onChange={(e) => app.setSearchQuery(e.target.value)}
@@ -312,7 +334,33 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
           </div>
         )}
       </div>
-      {app.lastSearchQuery && app.searchResults.length === 0 && !app.searching ? (
+      {app.searchLexical && app.strongSearchResults.length > 0 ? (
+        <ul className="search-results" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {app.strongSearchResults.map((hit) => (
+            <li key={hit.token_key} className="search-result">
+              <button
+                type="button"
+                className="vf-btn vf-btn--ghost vf-btn--sm"
+                onClick={() => void app.openStrongHit(hit)}
+              >
+                <strong>
+                  {hit.osis_id} {hit.chapter}:{hit.verse}
+                </strong>
+              </button>
+              <span className="vf-badge vf-badge--match">{hit.edition_id}</span>
+              <p
+                className="scripture-block verse-line__text"
+                style={{ margin: "4px 0 0" }}
+                dir={hit.language === "heb" || hit.language === "arc" ? "rtl" : "ltr"}
+              >
+                {hit.surface_text}
+                {hit.gloss_en ? ` — ${hit.gloss_en}` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {app.lastSearchQuery && app.searchResults.length === 0 && !app.searchLexical && !app.searching ? (
         <div className="vf-empty">
           <p className="vf-empty__title">Search the library</p>
           <p>Try John 3:16, 2 Rois 6:15-17, &quot;ne crains point&quot;, or foi AND amour.</p>
@@ -422,7 +470,17 @@ function SpaceCapturesView({ app }: { app: App }) {
       ) : (
         app.spaceItems.map((item) => (
           <article key={item.id} className="capture-card">
-            {item.verses.map((v) => (
+            {item.item_kind === "lexical" && (
+              <hgroup className="capture-card__block">
+                <header className="capture-card__ref">
+                  <h3>{item.lexical_label ?? item.lexical_lemma ?? item.lexical_strong}</h3>
+                  <span className="capture-card__edition">Lexicon</span>
+                </header>
+                <p className="capture-card__text vf-mono">{item.lexical_strong}</p>
+              </hgroup>
+            )}
+            {item.item_kind !== "lexical" &&
+            item.verses.map((v) => (
               <hgroup
                 key={verseKey(v)}
                 className={`capture-card__block ${v.text_unresolved ? "capture-card__block--unresolved" : ""}`}

@@ -79,6 +79,16 @@ pub struct SpaceItemDetail {
     pub note: Option<String>,
     pub verses: Vec<SpaceItemVerse>,
     pub tags: Vec<String>,
+    #[serde(default = "default_item_kind")]
+    pub item_kind: String,
+    pub lexical_strong: Option<String>,
+    pub lexical_lemma: Option<String>,
+    pub lexical_language: Option<String>,
+    pub lexical_label: Option<String>,
+}
+
+fn default_item_kind() -> String {
+    "passage".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

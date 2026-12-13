@@ -92,6 +92,11 @@ export interface SpaceItemDetail {
   note: string | null;
   verses: SpaceItemVerse[];
   tags: string[];
+  item_kind?: "passage" | "lexical";
+  lexical_strong?: string | null;
+  lexical_lemma?: string | null;
+  lexical_language?: string | null;
+  lexical_label?: string | null;
 }
 
 export interface TagInfo {

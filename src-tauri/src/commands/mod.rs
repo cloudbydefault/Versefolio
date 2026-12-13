@@ -1,5 +1,6 @@
 use crate::db::lexical::{
     get_ol_chapter, lexicon_lookup, lexicon_occurrences, lexicon_search,
+    morphology_expansion as db_morphology_expansion,
     search_strong_occurrences as db_search_strong_occurrences,
 };
 use crate::db::scripture::{
@@ -8,7 +9,8 @@ use crate::db::scripture::{
 };
 use crate::search::suggest::suggest;
 use crate::db::workspace::{
-    add_space_item, create_space, delete_space, list_space_items, list_spaces, list_tags,
+    add_space_item, add_space_lexical_item, create_space, delete_space, list_space_items,
+    list_spaces, list_tags,
     remove_space_item, restore_space_item, set_item_tags, set_space_tags, space_tags,
     update_space, update_space_item_note, get_setting, set_setting,
 };
@@ -138,6 +140,16 @@ pub fn read_ol_chapter(
 ) -> Result<Vec<OlToken>, String> {
     let conn = state.scripture.lock().unwrap();
     get_ol_chapter(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn morphology_expansion_lookup(
+    code: String,
+    language: String,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let conn = state.scripture.lock().unwrap();
+    db_morphology_expansion(&conn, &code, &language).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -281,6 +293,29 @@ pub fn spaces_add_item(
         &workspace,
         &space_id,
         &verses,
+        note.as_deref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_add_lexical_item(
+    space_id: String,
+    strong: String,
+    lemma: Option<String>,
+    language: Option<String>,
+    label: Option<String>,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<SpaceItemDetail, String> {
+    let workspace = state.workspace.lock().unwrap();
+    add_space_lexical_item(
+        &workspace,
+        &space_id,
+        &strong,
+        lemma.as_deref(),
+        language.as_deref(),
+        label.as_deref(),
         note.as_deref(),
     )
     .map_err(|e| e.to_string())

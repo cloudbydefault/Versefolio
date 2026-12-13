@@ -5,8 +5,10 @@ import { Button, Input } from "../ui";
 
 export function LexiconWorkspace({
   onOpenOccurrence,
+  onAddToSpace,
 }: {
   onOpenOccurrence?: (editionId: string, osisId: string, chapter: number, verse: number) => void;
+  onAddToSpace?: (strong: string, lemma?: string, language?: string, label?: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<LexiconEntry[]>([]);
@@ -101,6 +103,23 @@ export function LexiconWorkspace({
               <p className="vf-muted" style={{ fontSize: "0.85rem" }}>
                 {selected.source_dataset} (CC BY 4.0, STEP Bible)
               </p>
+              {onAddToSpace && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  style={{ marginTop: 8 }}
+                  onClick={() =>
+                    onAddToSpace(
+                      selected.strong_extended,
+                      selected.lemma,
+                      selected.language,
+                      `${selected.strong_extended} ${selected.lemma}`,
+                    )
+                  }
+                >
+                  Add to Space
+                </Button>
+              )}
             </header>
             <div
               className="lexicon-definition"

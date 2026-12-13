@@ -8,7 +8,7 @@ use rusqlite::{params, Connection};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-pub const WORKSPACE_SCHEMA_VERSION: i64 = 1;
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 2;
 
 pub fn backup_workspace_db(workspace_path: &std::path::Path) -> AppResult<std::path::PathBuf> {
     use crate::db::sqlite_file_backup;
@@ -72,6 +72,28 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
         INSERT OR IGNORE INTO schema_meta (key, value) VALUES ('workspace_schema_version', '1');
         ",
     )?;
+    let ver: i64 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='workspace_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(1);
+    if ver < 2 {
+        for sql in [
+            "ALTER TABLE space_items ADD COLUMN item_kind TEXT NOT NULL DEFAULT 'passage'",
+            "ALTER TABLE space_items ADD COLUMN lexical_strong TEXT",
+            "ALTER TABLE space_items ADD COLUMN lexical_lemma TEXT",
+            "ALTER TABLE space_items ADD COLUMN lexical_language TEXT",
+            "ALTER TABLE space_items ADD COLUMN lexical_label TEXT",
+        ] {
+            let _ = conn.execute(sql, []);
+        }
+        conn.execute(
+            "UPDATE schema_meta SET value='2' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+    }
     Ok(())
 }
 
@@ -215,7 +237,7 @@ pub fn list_space_items(
     space_id: &str,
 ) -> AppResult<Vec<SpaceItemDetail>> {
     let mut stmt = workspace.prepare(
-        "SELECT id, space_id, sort_order, edition_id, note
+        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
          FROM space_items
          WHERE space_id = ?1
          ORDER BY sort_order",
@@ -232,6 +254,11 @@ pub fn list_space_items(
                 note: row.get(4)?,
                 verses: vec![],
                 tags: vec![],
+                item_kind: row.get(5)?,
+                lexical_strong: row.get(6)?,
+                lexical_lemma: row.get(7)?,
+                lexical_language: row.get(8)?,
+                lexical_label: row.get(9)?,
             },
         ))
     })?;
@@ -286,8 +313,8 @@ pub fn add_space_item(
         ));
     }
     tx.execute(
-        "INSERT INTO space_items (id, space_id, sort_order, edition_id, note, created_at, capture_key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO space_items (id, space_id, sort_order, edition_id, note, created_at, capture_key, item_kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'passage')",
         params![item_id, space_id, sort_order, edition_id, note, now, key],
     )?;
     for (idx, r) in refs.iter().enumerate() {
@@ -318,8 +345,87 @@ pub fn add_space_item(
         note: note.map(str::to_string),
         verses: load_item_verses(scripture, workspace, &item_id)?,
         tags: vec![],
+        item_kind: "passage".to_string(),
+        lexical_strong: None,
+        lexical_lemma: None,
+        lexical_language: None,
+        lexical_label: None,
     };
     Ok(detail)
+}
+
+pub fn add_space_lexical_item(
+    workspace: &Connection,
+    space_id: &str,
+    strong: &str,
+    lemma: Option<&str>,
+    language: Option<&str>,
+    label: Option<&str>,
+    note: Option<&str>,
+) -> AppResult<SpaceItemDetail> {
+    let strong = strong.trim();
+    if strong.is_empty() {
+        return Err(AppError::msg("Strong identifier required"));
+    }
+    let key = format!("lexical:{strong}");
+    let item_id = new_id("si");
+    let now = Utc::now().to_rfc3339();
+    let max_order: i32 = workspace.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) FROM space_items WHERE space_id = ?1",
+        params![space_id],
+        |row| row.get(0),
+    )?;
+    let sort_order = max_order + 1;
+    let tx = workspace.unchecked_transaction()?;
+    if tx
+        .query_row(
+            "SELECT COUNT(*) FROM space_items WHERE space_id = ?1 AND capture_key = ?2",
+            params![space_id, key],
+            |row| row.get::<_, i64>(0),
+        )?
+        > 0
+    {
+        return Err(AppError::msg("This lexical entry is already captured in this Space"));
+    }
+    let edition_id = language.unwrap_or("lexicon").to_string();
+    tx.execute(
+        "INSERT INTO space_items (
+            id, space_id, sort_order, edition_id, note, created_at, capture_key,
+            item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'lexical', ?8, ?9, ?10, ?11)",
+        params![
+            item_id,
+            space_id,
+            sort_order,
+            edition_id,
+            note,
+            now,
+            key,
+            strong,
+            lemma,
+            language,
+            label
+        ],
+    )?;
+    tx.execute(
+        "UPDATE spaces SET updated_at = ?1 WHERE id = ?2",
+        params![now, space_id],
+    )?;
+    tx.commit()?;
+    Ok(SpaceItemDetail {
+        id: item_id,
+        space_id: space_id.to_string(),
+        sort_order,
+        edition_id,
+        note: note.map(str::to_string),
+        verses: vec![],
+        tags: vec![],
+        item_kind: "lexical".to_string(),
+        lexical_strong: Some(strong.to_string()),
+        lexical_lemma: lemma.map(str::to_string),
+        lexical_language: language.map(str::to_string),
+        lexical_label: label.map(str::to_string),
+    })
 }
 
 pub fn update_space_item_note(
@@ -340,7 +446,8 @@ pub fn remove_space_item(
     item_id: &str,
 ) -> AppResult<SpaceItemDetail> {
     let detail = workspace.query_row(
-        "SELECT id, space_id, sort_order, edition_id, note FROM space_items WHERE id = ?1",
+        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
+         FROM space_items WHERE id = ?1",
         params![item_id],
         |row| {
             Ok(SpaceItemDetail {
@@ -351,6 +458,11 @@ pub fn remove_space_item(
                 note: row.get(4)?,
                 verses: vec![],
                 tags: vec![],
+                item_kind: row.get(5)?,
+                lexical_strong: row.get(6)?,
+                lexical_lemma: row.get(7)?,
+                lexical_language: row.get(8)?,
+                lexical_label: row.get(9)?,
             })
         },
     )?;
@@ -377,11 +489,20 @@ pub fn restore_space_item(
             verse: v.verse,
         })
         .collect();
-    let key = capture_key(&refs);
+    let key = if item.item_kind == "lexical" {
+        format!(
+            "lexical:{}",
+            item.lexical_strong.clone().unwrap_or_default()
+        )
+    } else {
+        capture_key(&refs)
+    };
     let tx = workspace.unchecked_transaction()?;
     tx.execute(
-        "INSERT INTO space_items (id, space_id, sort_order, edition_id, note, created_at, capture_key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO space_items (
+            id, space_id, sort_order, edition_id, note, created_at, capture_key,
+            item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             item.id,
             item.space_id,
@@ -389,7 +510,12 @@ pub fn restore_space_item(
             item.edition_id,
             item.note,
             now,
-            key
+            key,
+            item.item_kind,
+            item.lexical_strong,
+            item.lexical_lemma,
+            item.lexical_language,
+            item.lexical_label
         ],
     )?;
     for (idx, v) in item.verses.iter().enumerate() {
