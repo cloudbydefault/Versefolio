@@ -10,7 +10,7 @@
 |--------|---------|
 | `633af07` | STEPBible import, lexicon API, initial Lexicon UI |
 | `c28f749` | Inspector copy |
-| *pending local commit* | SBLGNT default Greek, reader modes, Strong search, lexical Spaces, audits |
+| `20502b0` | SBLGNT default Greek, reader modes, Strong search, lexical Spaces, audits |
 
 ## Scripture integrity
 
