@@ -170,27 +170,21 @@ pub fn spaces_note_create(
     create_standalone_note(&conn, &space_id, &title).map_err(|e| e.to_string())
 }
 
-#[derive(serde::Deserialize)]
-pub struct NoteUpdatePayload {
-    pub item_id: String,
-    pub title: Option<String>,
-    #[serde(alias = "bodyMarkdown")]
-    pub body_markdown: Option<String>,
-    pub refs: Option<Vec<SpaceNoteRef>>,
-}
-
 #[tauri::command]
 pub fn spaces_note_update(
-    payload: NoteUpdatePayload,
+    item_id: String,
+    title: Option<String>,
+    body_markdown: Option<String>,
+    refs: Option<Vec<SpaceNoteRef>>,
     state: State<'_, AppState>,
 ) -> Result<SpaceItemDetail, String> {
     let conn = state.workspace.lock().unwrap();
     update_standalone_note(
         &conn,
-        &payload.item_id,
-        payload.title.as_deref(),
-        payload.body_markdown.as_deref(),
-        payload.refs.as_deref(),
+        &item_id,
+        title.as_deref(),
+        body_markdown.as_deref(),
+        refs.as_deref(),
     )
     .map_err(|e| e.to_string())
 }

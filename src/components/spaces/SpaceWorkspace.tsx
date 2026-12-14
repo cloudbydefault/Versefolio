@@ -37,14 +37,17 @@ export function SpaceWorkspace({ app }: { app: App }) {
 
   if (editing) {
     return (
+      <div className="note-editor-shell">
       <MarkdownNoteEditor
         item={editing}
+        breadcrumb={app.spaceBreadcrumb}
         onSave={app.saveNote}
         onDone={() => app.setEditingNoteId(null)}
         registerSaveHandlers={app.registerNoteSaveHandlers}
         selectedRefs={app.selectedRefs}
         onAttachVerseRefs={(refs) => void app.attachVerseRefsToNote(editing.id, refs)}
       />
+      </div>
     );
   }
 

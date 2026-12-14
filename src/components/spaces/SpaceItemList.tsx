@@ -272,7 +272,7 @@ function SpaceItemCard({
             size="sm"
             onClick={(e) => {
               e.stopPropagation();
-              app.openEditPassage(item);
+              void app.openEditPassage(item);
             }}
           >
             Edit passage

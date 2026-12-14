@@ -176,6 +176,7 @@ export function AppShell() {
       {app.editPassageState && (
         <EditPassageDialog
           item={app.editPassageState.item}
+          chapterVerses={app.editPassageState.chapterVerses}
           pendingAdd={app.editPassageState.pendingAdd}
           bookName={app.editPassageState.item.verses[0]?.book_name}
           onClose={() => app.setEditPassageState(null)}

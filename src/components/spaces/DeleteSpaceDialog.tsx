@@ -48,36 +48,21 @@ export function DeleteSpaceDialog({
   if (!space) return null;
 
   return (
-    <div
-      className="vf-modal-backdrop"
-      role="presentation"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.35)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 300,
-      }}
-      onClick={onClose}
-    >
+    <div className="vf-modal-backdrop" role="presentation" onClick={onClose}>
       <div
-        className="vf-modal-card"
+        className="vf-modal-card vf-modal-card--wide"
         role="dialog"
         aria-labelledby="delete-space-title"
         aria-modal="true"
-        style={{
-          width: 420,
-          maxWidth: "92vw",
-          padding: 16,
-          borderRadius: 10,
-          background: "var(--color-surface)",
-          border: "1px solid var(--color-border)",
-        }}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-      <h2 id="delete-space-title">Delete “{space.name}”</h2>
+      <header className="vf-modal-card__header">
+        <h2 id="delete-space-title" className="vf-modal-card__title">
+          Delete “{space.name}”
+        </h2>
+      </header>
+      <div className="vf-modal-card__body">
       {loading && <p>Loading deletion plan…</p>}
       {error && <p className="vf-error">{error}</p>}
       {plan && (
@@ -138,7 +123,8 @@ export function DeleteSpaceDialog({
           )}
         </>
       )}
-      <div className="modal-card__actions">
+      </div>
+      <footer className="vf-modal-card__footer">
         <Button variant="ghost" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -157,7 +143,7 @@ export function DeleteSpaceDialog({
         >
           Delete Space
         </Button>
-      </div>
+      </footer>
       </div>
     </div>
   );

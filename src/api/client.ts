@@ -252,7 +252,7 @@ export const api = {
     fields: { title?: string; bodyMarkdown?: string; refs?: import("../types").SpaceNoteRef[] },
   ) =>
     invoke<SpaceItemDetail>("spaces_note_update", {
-      item_id: itemId,
+      itemId,
       title: fields.title ?? null,
       bodyMarkdown: fields.bodyMarkdown ?? null,
       refs: fields.refs ?? null,

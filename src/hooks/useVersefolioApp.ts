@@ -139,6 +139,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const [editPassageState, setEditPassageState] = useState<{
     item: SpaceItemDetail;
     pendingAdd: VerseRef[];
+    chapterVerses: VerseDetail[];
   } | null>(null);
 
   const selectedRefs = useMemo(() => refsFromSelection(selection), [selection]);
@@ -750,12 +751,28 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     }
   };
 
-  const openEditPassage = (item: SpaceItemDetail) => {
+  const openEditPassage = async (item: SpaceItemDetail) => {
+    const v = item.verses[0];
+    if (!v) return;
+    let verses = chapterVerses;
+    if (
+      verses.length === 0 ||
+      verses[0]?.osis_id !== v.osis_id ||
+      verses[0]?.chapter !== v.chapter
+    ) {
+      verses = await api.readChapter(v.edition_id, v.osis_id, v.chapter);
+    }
     const pendingAdd =
-      selectedRefs.length > 0 && selectedRefs[0].edition_id === item.edition_id
+      selectedRefs.length > 0 &&
+      selectedRefs.every(
+        (r) =>
+          r.edition_id === item.edition_id &&
+          r.osis_id === v.osis_id &&
+          r.chapter === v.chapter,
+      )
         ? selectedRefs
         : [];
-    setEditPassageState({ item, pendingAdd });
+    setEditPassageState({ item, pendingAdd, chapterVerses: verses });
   };
 
   const saveEditedPassage = async (refs: VerseRef[]) => {
@@ -980,6 +997,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     if (inspector.type === "item" && inspector.item.id === itemId) {
       setInspector({ type: "item", item: updated });
     }
+    return updated;
   };
 
   const attachVerseRefsToNote = async (itemId: string, refs: VerseRef[]) => {
