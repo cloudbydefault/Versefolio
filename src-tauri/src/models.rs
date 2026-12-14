@@ -99,8 +99,10 @@ pub struct TagInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppInitStatus {
+    pub app_version: String,
     pub scripture_path: String,
     pub workspace_path: String,
+    pub bundled_corpus_path: Option<String>,
     pub fts5_available: bool,
     pub corpus_label: String,
     pub is_demo_fixture: bool,
@@ -115,8 +117,13 @@ pub struct LibraryDiagnostics {
     pub source_zip_note: Option<String>,
     pub content_fingerprint: String,
     pub scripture_schema_version: u32,
+    pub is_demo_fixture: bool,
+    pub bundled_corpus_path: Option<String>,
+    pub active_corpus_path: String,
     pub bundled_content_fingerprint: Option<String>,
     pub bundled_matches_installed: bool,
+    pub hebrew_token_count: u64,
+    pub greek_token_count: u64,
     pub greek_strong_annotated_tokens: u64,
     pub translation_annotations: Vec<TranslationAnnotationEditionStatus>,
 }
@@ -139,6 +146,17 @@ pub struct TranslationAnnotationValidation {
     pub annotated_verse_count: u64,
     pub errors: Vec<String>,
     pub valid: bool,
+    pub corpus_check: Option<TranslationAnnotationCorpusCheck>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslationAnnotationCorpusCheck {
+    pub compatible: bool,
+    pub matched_verses: u64,
+    pub unmatched_verses: u64,
+    pub matched_words: u64,
+    pub unmatched_words: u64,
+    pub errors: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

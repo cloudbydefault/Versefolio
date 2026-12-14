@@ -108,9 +108,33 @@ pub fn migrate_scripture(conn: &Connection) -> AppResult<()> {
         );
         ",
     )?;
+    ensure_import_manifest_columns(conn)?;
     ensure_verse_label_column(conn)?;
     rebuild_chapter_index_if_empty(conn)?;
     ensure_fts(conn)?;
+    Ok(())
+}
+
+fn ensure_import_manifest_columns(conn: &Connection) -> AppResult<()> {
+    let cols: [(&str, &str); 4] = [
+        ("corpus_generation", "INTEGER NOT NULL DEFAULT 1"),
+        ("parser_version", "TEXT"),
+        ("verse_count", "INTEGER"),
+        ("book_file_count", "INTEGER"),
+    ];
+    for (name, ddl) in cols {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('import_manifest') WHERE name = ?1",
+            rusqlite::params![name],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            conn.execute(
+                &format!("ALTER TABLE import_manifest ADD COLUMN {name} {ddl}"),
+                [],
+            )?;
+        }
+    }
     Ok(())
 }
 

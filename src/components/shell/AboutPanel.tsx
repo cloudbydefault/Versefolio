@@ -13,7 +13,7 @@ export function AboutPanel({
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
   useEffect(() => {
     void api.libraryDiagnostics().then(setDiag).catch(() => setDiag(null));
-  }, [init?.is_demo_fixture]);
+  }, [init?.is_demo_fixture, init?.corpus_upgrade_message]);
 
   if (!init) return null;
   return (
@@ -34,6 +34,8 @@ export function AboutPanel({
         <p style={{ color: "var(--color-text-secondary)" }}>{init.corpus_upgrade_message}</p>
       )}
       <dl>
+        <dt>Application</dt>
+        <dd>v{init.app_version}</dd>
         <dt>Corpus</dt>
         <dd>{init.corpus_label}</dd>
         <dt>Demo fixture</dt>
@@ -55,9 +57,17 @@ export function AboutPanel({
         )}
         {diag?.content_fingerprint && (
           <>
-            <dt>Corpus fingerprint</dt>
+            <dt>Active corpus fingerprint</dt>
             <dd style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}>
-              {diag.content_fingerprint.slice(0, 18)}…
+              {diag.content_fingerprint}
+            </dd>
+          </>
+        )}
+        {diag?.bundled_content_fingerprint && (
+          <>
+            <dt>Bundled corpus fingerprint</dt>
+            <dd style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}>
+              {diag.bundled_content_fingerprint}
             </dd>
           </>
         )}
@@ -65,23 +75,35 @@ export function AboutPanel({
           <>
             <dt>Schema</dt>
             <dd>v{diag.scripture_schema_version}</dd>
+            <dt>Hebrew tokens</dt>
+            <dd>{diag.hebrew_token_count.toLocaleString()}</dd>
+            <dt>Greek tokens</dt>
+            <dd>{diag.greek_token_count.toLocaleString()}</dd>
             <dt>Greek Strong tokens</dt>
             <dd>{diag.greek_strong_annotated_tokens.toLocaleString()}</dd>
             <dt>Bundle match</dt>
-            <dd>{diag.bundled_matches_installed ? "Installed matches app bundle" : "Differs from bundle"}</dd>
+            <dd>
+              {diag.bundled_matches_installed
+                ? "Active corpus matches bundled resource"
+                : "Active corpus differs from bundled resource"}
+            </dd>
           </>
         )}
         <dt>FTS5</dt>
         <dd>{init.fts5_available ? "Available (search index)" : "Unavailable"}</dd>
-        <dt>Scripture DB</dt>
-        <dd style={{ wordBreak: "break-all" }}>{init.scripture_path}</dd>
+        <dt>Active corpus path</dt>
+        <dd style={{ wordBreak: "break-all" }}>{diag?.active_corpus_path ?? init.scripture_path}</dd>
+        <dt>Resource corpus path</dt>
+        <dd style={{ wordBreak: "break-all" }}>
+          {init.bundled_corpus_path ?? diag?.bundled_corpus_path ?? "—"}
+        </dd>
         <dt>Workspace DB</dt>
         <dd style={{ wordBreak: "break-all" }}>{init.workspace_path}</dd>
       </dl>
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
-      <LibraryAnnotationsPanel onImported={() => onAnnotationsChanged?.()} />
+      <LibraryAnnotationsPanel isDemoFixture={init.is_demo_fixture} onImported={() => onAnnotationsChanged?.()} />
       <p style={{ marginTop: 24 }}>
         Source manifests, licenses, and USFM layout are documented in <code>docs/SOURCES.md</code>.
       </p>

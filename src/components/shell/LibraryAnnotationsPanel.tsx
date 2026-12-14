@@ -10,8 +10,10 @@ import { Button } from "../ui";
 const LSG_EDITION = "LSG1910";
 
 export function LibraryAnnotationsPanel({
+  isDemoFixture,
   onImported,
 }: {
+  isDemoFixture: boolean;
   onImported: () => void;
 }) {
   const [status, setStatus] = useState<TranslationAnnotationEditionStatus | null>(null);
@@ -109,6 +111,12 @@ export function LibraryAnnotationsPanel({
   return (
     <section className="library-annotations" aria-labelledby="library-annotations-heading">
       <h3 id="library-annotations-heading">Annotated translation (local)</h3>
+      {isDemoFixture && (
+        <p className="library-annotations__message">
+          The demo fixture corpus is active. Install the complete offline library before validating
+          or importing LSG annotations.
+        </p>
+      )}
       <p>
         Louis Segond 1910 <strong>word-level Strong annotations</strong> are not part of the default
         offline bundle. You may import a supported JSONL export for{" "}
@@ -133,7 +141,7 @@ export function LibraryAnnotationsPanel({
           variant="primary"
           size="sm"
           onClick={() => void runImport()}
-          disabled={busy || !validation?.valid || !permission}
+          disabled={busy || isDemoFixture || !validation?.valid || !permission}
         >
           Import
         </Button>
@@ -159,15 +167,15 @@ export function LibraryAnnotationsPanel({
       </label>
       {validation && (
         <dl className="library-annotations__report">
-          <dt>Valid</dt>
+          <dt>Ready to import</dt>
           <dd>{validation.valid ? "Yes" : "No"}</dd>
           <dt>Edition</dt>
           <dd>{validation.edition_id}</dd>
           <dt>Lines parsed</dt>
           <dd>{validation.lines_ok}</dd>
-          <dt>Annotated words</dt>
+          <dt>Annotated words (JSONL)</dt>
           <dd>{validation.annotated_word_count.toLocaleString()}</dd>
-          <dt>Annotated verses</dt>
+          <dt>Annotated verses (JSONL)</dt>
           <dd>{validation.annotated_verse_count.toLocaleString()}</dd>
           {validation.lines_skipped_edition > 0 && (
             <>
@@ -175,7 +183,28 @@ export function LibraryAnnotationsPanel({
               <dd>{validation.lines_skipped_edition}</dd>
             </>
           )}
+          {validation.corpus_check && (
+            <>
+              <dt>Corpus compatible</dt>
+              <dd>{validation.corpus_check.compatible ? "Yes" : "No"}</dd>
+              <dt>Matched verses</dt>
+              <dd>{validation.corpus_check.matched_verses.toLocaleString()}</dd>
+              <dt>Unmatched verses</dt>
+              <dd>{validation.corpus_check.unmatched_verses.toLocaleString()}</dd>
+              <dt>Matched words</dt>
+              <dd>{validation.corpus_check.matched_words.toLocaleString()}</dd>
+              <dt>Unmatched words</dt>
+              <dd>{validation.corpus_check.unmatched_words.toLocaleString()}</dd>
+            </>
+          )}
         </dl>
+      )}
+      {validation?.corpus_check?.errors && validation.corpus_check.errors.length > 0 && (
+        <ul className="library-annotations__errors">
+          {validation.corpus_check.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
       )}
       {validation && validation.errors.length > 0 && (
         <ul className="library-annotations__errors">

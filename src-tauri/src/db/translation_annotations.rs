@@ -1,11 +1,113 @@
+use crate::db::scripture::{is_demo_fixture, validate_full_corpus};
 use crate::error::{AppError, AppResult};
 use crate::import::lexical_extract::VerseLexicalRecord;
 use crate::models::{
-    TranslationAnnotationEditionStatus, TranslationAnnotationValidation, TranslationWordAnnotation,
+    TranslationAnnotationCorpusCheck, TranslationAnnotationEditionStatus,
+    TranslationAnnotationValidation, TranslationWordAnnotation,
 };
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub struct TranslationAnnotationRow {
+    pub annotation_key: String,
+    pub edition_id: String,
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse_label: String,
+    pub word_index: i64,
+    pub surface: String,
+    pub strong_ids: String,
+    pub source_ref: String,
+}
+
+pub fn copy_translation_annotations(conn: &Connection) -> AppResult<Vec<TranslationAnnotationRow>> {
+    let table_exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='translation_word_annotations'",
+        [],
+        |r| r.get(0),
+    )?;
+    if table_exists == 0 {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
+                surface, strong_ids, source_ref
+         FROM translation_word_annotations",
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(TranslationAnnotationRow {
+                annotation_key: row.get(0)?,
+                edition_id: row.get(1)?,
+                osis_id: row.get(2)?,
+                chapter: row.get(3)?,
+                verse_label: row.get(4)?,
+                word_index: row.get(5)?,
+                surface: row.get(6)?,
+                strong_ids: row.get(7)?,
+                source_ref: row.get(8)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn restore_translation_annotations(
+    conn: &Connection,
+    rows: &[TranslationAnnotationRow],
+) -> AppResult<u64> {
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.unchecked_transaction()?;
+    let mut n = 0u64;
+    {
+        let mut stmt = tx.prepare(
+            "INSERT OR REPLACE INTO translation_word_annotations (
+            annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
+            surface, strong_ids, source_ref
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        )?;
+        for row in rows {
+            stmt.execute(params![
+                row.annotation_key,
+                row.edition_id,
+                row.osis_id,
+                row.chapter,
+                row.verse_label,
+                row.word_index,
+                row.surface,
+                row.strong_ids,
+                row.source_ref
+            ])?;
+            n += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(n)
+}
+
+pub fn require_annotation_corpus(conn: &Connection, edition_id: &str) -> AppResult<()> {
+    if is_demo_fixture(conn)? {
+        return Err(AppError::msg(
+            "The active library is the demo fixture. Import annotated translation data only after the complete offline corpus is installed.",
+        ));
+    }
+    validate_full_corpus(conn)?;
+    let verses: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM verses WHERE edition_id = ?1",
+        params![edition_id],
+        |r| r.get(0),
+    )?;
+    if verses < 10_000 {
+        return Err(AppError::msg(format!(
+            "Edition {edition_id} is incomplete ({verses} verses); annotation import requires the full LSG 1910 corpus."
+        )));
+    }
+    Ok(())
+}
 
 pub fn edition_has_annotations(conn: &Connection, edition_id: &str) -> AppResult<bool> {
     let n: i64 = conn.query_row(
@@ -141,11 +243,176 @@ pub fn validate_jsonl(
         annotated_verse_count: annotated_verses.len() as u64,
         errors,
         valid,
+        corpus_check: None,
     })
 }
 
+fn verse_label_exists(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+    verse_label: &str,
+) -> AppResult<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM verses
+         WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
+           AND (verse_label = ?4 OR CAST(verse AS TEXT) = ?4)",
+        params![edition_id, osis_id, chapter, verse_label],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
+fn verse_display_text(
+    conn: &Connection,
+    edition_id: &str,
+    osis_id: &str,
+    chapter: u32,
+    verse_label: &str,
+) -> AppResult<Option<String>> {
+    conn.query_row(
+        "SELECT display_text FROM verses
+         WHERE edition_id = ?1 AND osis_id = ?2 AND chapter = ?3
+           AND (verse_label = ?4 OR CAST(verse AS TEXT) = ?4)
+         LIMIT 1",
+        params![edition_id, osis_id, chapter, verse_label],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+pub fn check_jsonl_against_corpus(
+    conn: &Connection,
+    path: &Path,
+    edition_id: &str,
+) -> AppResult<TranslationAnnotationCorpusCheck> {
+    const MAX_ERRORS: usize = 20;
+    if is_demo_fixture(conn)? {
+        return Ok(TranslationAnnotationCorpusCheck {
+            compatible: false,
+            matched_verses: 0,
+            unmatched_verses: 0,
+            matched_words: 0,
+            unmatched_words: 0,
+            errors: vec![
+                "Active library is the demo fixture — install the complete corpus before importing annotations."
+                    .into(),
+            ],
+        });
+    }
+    let full = validate_full_corpus(conn);
+    let mut errors = Vec::new();
+    if let Err(e) = full {
+        errors.push(e.to_string());
+        return Ok(TranslationAnnotationCorpusCheck {
+            compatible: false,
+            matched_verses: 0,
+            unmatched_verses: 0,
+            matched_words: 0,
+            unmatched_words: 0,
+            errors,
+        });
+    }
+
+    let f = std::fs::File::open(path)
+        .map_err(|e| AppError::msg(format!("open {}: {e}", path.display())))?;
+    let reader = BufReader::new(f);
+    let mut matched_verses = 0u64;
+    let mut unmatched_verses = 0u64;
+    let mut matched_words = 0u64;
+    let mut unmatched_words = 0u64;
+    let mut line_no = 0u64;
+    for line in reader.lines() {
+        line_no += 1;
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let rec: VerseLexicalRecord = match serde_json::from_str(&line) {
+            Ok(r) => r,
+            Err(e) => {
+                if errors.len() < MAX_ERRORS {
+                    errors.push(format!("line {line_no}: {e}"));
+                }
+                continue;
+            }
+        };
+        if rec.edition_id != edition_id {
+            continue;
+        }
+        if !verse_label_exists(conn, edition_id, &rec.osis_id, rec.chapter, &rec.verse_label)? {
+            unmatched_verses += 1;
+            if errors.len() < MAX_ERRORS {
+                errors.push(format!(
+                    "line {line_no}: verse not in corpus: {} {}:{} {}",
+                    edition_id, rec.osis_id, rec.chapter, rec.verse_label
+                ));
+            }
+            continue;
+        }
+        matched_verses += 1;
+        let display = verse_display_text(
+            conn,
+            edition_id,
+            &rec.osis_id,
+            rec.chapter,
+            &rec.verse_label,
+        )?;
+        let tokens: Vec<String> = display
+            .as_deref()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(|s| s.to_lowercase())
+            .collect();
+        for (idx, span) in rec.spans.iter().enumerate() {
+            if span.strong_id.is_empty() || span.surface.is_empty() {
+                continue;
+            }
+            let surface = span.surface.to_lowercase();
+            let ok = tokens
+                .get(idx)
+                .map(|t| t.contains(&surface) || surface.contains(t.as_str()))
+                .unwrap_or(false);
+            if ok {
+                matched_words += 1;
+            } else {
+                unmatched_words += 1;
+            }
+        }
+    }
+    let compatible = errors.is_empty() && unmatched_verses == 0 && matched_verses > 0;
+    Ok(TranslationAnnotationCorpusCheck {
+        compatible,
+        matched_verses,
+        unmatched_verses,
+        matched_words,
+        unmatched_words,
+        errors,
+    })
+}
+
+pub fn validate_jsonl_with_corpus(
+    conn: &Connection,
+    path: &Path,
+    edition_id: &str,
+) -> AppResult<TranslationAnnotationValidation> {
+    let mut validation = validate_jsonl(path, edition_id)?;
+    if validation.valid {
+        validation.corpus_check = Some(check_jsonl_against_corpus(conn, path, edition_id)?);
+        if let Some(ref check) = validation.corpus_check {
+            if !check.compatible {
+                validation.valid = false;
+            }
+        }
+    }
+    Ok(validation)
+}
+
 pub fn import_jsonl(conn: &Connection, edition_id: &str, path: &Path) -> AppResult<u64> {
-    let validation = validate_jsonl(path, edition_id)?;
+    require_annotation_corpus(conn, edition_id)?;
+    let validation = validate_jsonl_with_corpus(conn, path, edition_id)?;
     if !validation.valid {
         return Err(AppError::msg(if validation.errors.is_empty() {
             "JSONL contains no annotated words for this edition".into()

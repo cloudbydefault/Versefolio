@@ -25,7 +25,16 @@ fn activated_corpus_fingerprint_and_schema() {
     let manifest = read_corpus_manifest(&conn).unwrap();
     assert_eq!(manifest.content_fingerprint, EXPECTED_FINGERPRINT);
     assert_eq!(manifest.parser_version, EXPECTED_PARSER);
-    let diag = library_diagnostics(&conn, Some(EXPECTED_FINGERPRINT)).unwrap();
+    let path_str = path.display().to_string();
+    let diag = library_diagnostics(
+        &conn,
+        versefolio_lib::db::scripture::LibraryDiagnosticsContext {
+            active_corpus_path: &path_str,
+            bundled_corpus_path: Some(path_str.as_str()),
+            bundled_fingerprint: Some(EXPECTED_FINGERPRINT),
+        },
+    )
+    .unwrap();
     assert_eq!(diag.scripture_schema_version, 6);
     assert!(diag.bundled_matches_installed);
     assert!(diag.greek_strong_annotated_tokens > 130_000);

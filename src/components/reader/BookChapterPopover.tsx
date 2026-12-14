@@ -1,5 +1,5 @@
 import { BookOpen, ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { BookInfo, ChapterMeta } from "../../types";
 import { Button, Input } from "../ui";
@@ -28,7 +28,9 @@ export function BookChapterPopover({
   const [chapters, setChapters] = useState<ChapterMeta[]>([]);
   const [draftChapter, setDraftChapter] = useState(chapter);
   const [verseLabels, setVerseLabels] = useState<{ verse: number; verse_label: string }[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
 
   const currentBook = books.find((b) => b.osis_id === osisId);
 
@@ -63,10 +65,43 @@ export function BookChapterPopover({
     });
   }, [books, tab, filter, bookLabel]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const root = rootRef.current;
+    const panel = panelRef.current;
+    const trigger = root?.querySelector("button");
+    if (!root || !panel || !trigger) return;
+
+    const margin = 8;
+    const tr = trigger.getBoundingClientRect();
+    const pw = panel.offsetWidth;
+    const ph = panel.offsetHeight;
+
+    let left = tr.left;
+    if (left + pw > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - margin - pw);
+    }
+
+    let top = tr.bottom + 6;
+    if (top + ph > window.innerHeight - margin) {
+      top = Math.max(margin, tr.top - ph - 6);
+    }
+
+    setPanelStyle({
+      position: "fixed",
+      top,
+      left,
+      width: pw,
+      maxHeight: Math.min(420, window.innerHeight - margin * 2),
+      zIndex: 200,
+      visibility: "visible",
+    });
+  }, [open, filtered.length, chapters.length, verseLabels.length, tab]);
+
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
@@ -82,7 +117,7 @@ export function BookChapterPopover({
   );
 
   return (
-    <div className="book-chapter-popover" ref={panelRef} onKeyDown={onKey}>
+    <div className="book-chapter-popover" ref={rootRef} onKeyDown={onKey}>
       <Button
         variant="ghost"
         size="sm"
@@ -95,7 +130,13 @@ export function BookChapterPopover({
         <ChevronDown size={14} />
       </Button>
       {open && (
-        <div className="book-chapter-popover__panel" role="dialog" aria-label="Book and chapter">
+        <div
+          ref={panelRef}
+          className="book-chapter-popover__panel"
+          role="dialog"
+          aria-label="Book and chapter"
+          style={{ ...panelStyle, visibility: panelStyle.visibility ?? "hidden" }}
+        >
           <Input
             type="search"
             placeholder="Find a book…"

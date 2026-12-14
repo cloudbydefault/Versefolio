@@ -125,8 +125,10 @@ export interface TagInfo {
 }
 
 export interface AppInitStatus {
+  app_version: string;
   scripture_path: string;
   workspace_path: string;
+  bundled_corpus_path?: string | null;
   fts5_available: boolean;
   corpus_label: string;
   is_demo_fixture: boolean;
@@ -152,6 +154,15 @@ export interface ChapterMeta {
   verse_count: number;
 }
 
+export interface TranslationAnnotationCorpusCheck {
+  compatible: boolean;
+  matched_verses: number;
+  unmatched_verses: number;
+  matched_words: number;
+  unmatched_words: number;
+  errors: string[];
+}
+
 export interface LibraryDiagnostics {
   editions: {
     edition_id: string;
@@ -163,8 +174,13 @@ export interface LibraryDiagnostics {
   source_zip_note: string | null;
   content_fingerprint: string;
   scripture_schema_version: number;
+  is_demo_fixture: boolean;
+  bundled_corpus_path: string | null;
+  active_corpus_path: string;
   bundled_content_fingerprint: string | null;
   bundled_matches_installed: boolean;
+  hebrew_token_count: number;
+  greek_token_count: number;
   greek_strong_annotated_tokens: number;
   translation_annotations: TranslationAnnotationEditionStatus[];
 }
@@ -177,6 +193,7 @@ export interface TranslationAnnotationEditionStatus {
 }
 
 export interface TranslationAnnotationValidation {
+  corpus_check?: TranslationAnnotationCorpusCheck | null;
   path: string;
   edition_id: string;
   lines_ok: number;

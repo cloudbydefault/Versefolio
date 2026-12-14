@@ -6,7 +6,6 @@ use crate::db::lexical::{
 };
 use crate::db::translation_annotations::{
     clear_edition, edition_has_annotations, edition_status, import_jsonl, list_chapter_annotations,
-    validate_jsonl,
 };
 use crate::models::TranslationAnnotationValidation;
 use crate::db::scripture::{
@@ -223,9 +222,18 @@ pub fn navigate_chapter(
 #[tauri::command]
 pub fn get_library_diagnostics(state: State<'_, AppState>) -> Result<LibraryDiagnostics, String> {
     let conn = state.scripture.lock().unwrap();
+    let active_corpus_path = state.scripture_path.display().to_string();
+    let bundled_corpus_path = state
+        .bundled_corpus_path
+        .as_ref()
+        .map(|p| p.display().to_string());
     library_diagnostics(
         &conn,
-        state.bundled_content_fingerprint.as_deref(),
+        crate::db::scripture::LibraryDiagnosticsContext {
+            active_corpus_path: &active_corpus_path,
+            bundled_corpus_path: bundled_corpus_path.as_deref(),
+            bundled_fingerprint: state.bundled_content_fingerprint.as_deref(),
+        },
     )
     .map_err(|e| e.to_string())
 }
@@ -467,8 +475,15 @@ pub fn import_translation_annotations_jsonl(
 pub fn validate_translation_annotations_jsonl(
     edition_id: String,
     path: String,
+    state: State<'_, AppState>,
 ) -> Result<TranslationAnnotationValidation, String> {
-    validate_jsonl(std::path::Path::new(&path), &edition_id).map_err(|e| e.to_string())
+    let conn = state.scripture.lock().unwrap();
+    crate::db::translation_annotations::validate_jsonl_with_corpus(
+        &conn,
+        std::path::Path::new(&path),
+        &edition_id,
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

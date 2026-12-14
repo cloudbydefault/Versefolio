@@ -1,7 +1,10 @@
 use crate::corpus::manifest::{manifests_differ, read_corpus_manifest, CorpusManifest};
+use crate::db::translation_annotations::copy_translation_annotations;
 use crate::db::{open_connection, sqlite_file_backup};
-use crate::db::scripture::{migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus};
-use crate::db::workspace::backup_workspace_db;
+use crate::db::scripture::{
+    is_demo_fixture, migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus,
+};
+use crate::db::workspace::{backup_workspace_db, migrate_workspace};
 use crate::error::{AppError, AppResult};
 use rusqlite::Connection;
 use std::fs;
@@ -17,16 +20,94 @@ pub struct CorpusUpgradeReport {
     pub message: String,
 }
 
+/// Project-bundled corpus used in development when Tauri `resource_dir()` has no copy.
+pub fn development_bundled_corpus_path() -> Option<PathBuf> {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/scripture.sqlite");
+    p.is_file().then_some(p)
+}
+
+pub fn resolve_bundled_corpus_path(app: Option<&App>) -> Option<PathBuf> {
+    if let Some(app) = app {
+        if let Ok(dir) = app.path().resource_dir() {
+            let p = dir.join("scripture.sqlite");
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    if let Ok(env) = std::env::var("VERSEFOLIO_BUNDLED_CORPUS") {
+        let p = PathBuf::from(env);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    development_bundled_corpus_path()
+}
+
 pub fn bundled_corpus_path(app: &App) -> Option<PathBuf> {
-    app.path()
-        .resource_dir()
-        .ok()
-        .map(|d| d.join("scripture.sqlite"))
-        .filter(|p| p.is_file())
+    resolve_bundled_corpus_path(Some(app))
+}
+
+fn bundled_manifest(path: &Path) -> AppResult<CorpusManifest> {
+    let conn = open_connection(path)?;
+    migrate_scripture(&conn)?;
+    validate_full_corpus(&conn)?;
+    read_corpus_manifest(&conn)
+}
+
+fn installed_upgrade_from(
+    installed: &Connection,
+    bundled_m: &CorpusManifest,
+) -> AppResult<CorpusManifest> {
+    if let Ok(inst) = read_corpus_manifest(installed) {
+        if manifests_differ(&inst, bundled_m) {
+            return Ok(inst);
+        }
+        return Err(AppError::msg("installed corpus already matches bundle"));
+    }
+    let demo = is_demo_fixture(installed)?;
+    if demo {
+        return Ok(CorpusManifest {
+            parser_version: String::new(),
+            content_fingerprint: String::new(),
+            corpus_generation: 0,
+            is_demo: true,
+        });
+    }
+    Err(AppError::msg(
+        "installed import_manifest unreadable and corpus is not marked demo",
+    ))
+}
+
+fn should_upgrade_installed(
+    installed: &Connection,
+    bundle: &Path,
+) -> AppResult<Option<(CorpusManifest, CorpusManifest)>> {
+    let bundled_m = bundled_manifest(bundle)?;
+    if bundled_m.is_demo {
+        return Ok(None);
+    }
+    let from = match installed_upgrade_from(installed, &bundled_m) {
+        Ok(m) => m,
+        Err(_) => return Ok(None),
+    };
+    Ok(Some((from, bundled_m)))
 }
 
 pub fn prepare_scripture_database(
     app: &App,
+    scripture_path: &Path,
+    workspace_path: &Path,
+) -> AppResult<CorpusUpgradeReport> {
+    prepare_scripture_database_at_paths(
+        resolve_bundled_corpus_path(Some(app)).as_deref(),
+        scripture_path,
+        workspace_path,
+    )
+}
+
+pub fn prepare_scripture_database_at_paths(
+    bundled: Option<&Path>,
     scripture_path: &Path,
     workspace_path: &Path,
 ) -> AppResult<CorpusUpgradeReport> {
@@ -36,7 +117,6 @@ pub fn prepare_scripture_database(
             .ok_or_else(|| AppError::msg("Invalid scripture path"))?,
     )?;
 
-    let bundled = bundled_corpus_path(app);
     let mut report = CorpusUpgradeReport {
         upgraded: false,
         workspace_backed_up: false,
@@ -46,22 +126,48 @@ pub fn prepare_scripture_database(
     };
 
     if scripture_path.exists() {
-        let installed_conn = open_connection(scripture_path)?;
-        migrate_scripture(&installed_conn)?;
-        if let Some(ref bundle) = bundled {
-            let installed_m = read_corpus_manifest(&installed_conn).ok();
-            let bundle_conn = open_connection(bundle)?;
-            migrate_scripture(&bundle_conn)?;
-            if let (Some(inst), Ok(bun)) = (installed_m, read_corpus_manifest(&bundle_conn)) {
-                if manifests_differ(&inst, &bun) {
-                    report = upgrade_to_bundle(scripture_path, workspace_path, bundle, &inst, &bun)?;
+        {
+            let installed_conn = open_connection(scripture_path)?;
+            migrate_scripture(&installed_conn)?;
+
+            if let Some(bundle) = bundled {
+                if let Some((from, to)) = should_upgrade_installed(&installed_conn, bundle)? {
+                    drop(installed_conn);
+                    report =
+                        upgrade_to_bundle(scripture_path, workspace_path, bundle, &from, &to)?;
                     return Ok(report);
                 }
             }
         }
+
+        let installed_demo = is_demo_fixture(&open_connection(scripture_path)?)?;
+        if installed_demo {
+            if bundled.is_some() {
+                return Err(AppError::msg(
+                    "Demo fixture is still active after a bundled full corpus was found. \
+                     Corpus upgrade did not run — check application logs.",
+                ));
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                return Err(AppError::msg(
+                    "The active library is the demo fixture but no bundled full corpus was found in this build. \
+                     Reinstall from a release that includes scripture.sqlite.",
+                ));
+            }
+            #[cfg(debug_assertions)]
+            {
+                report.message = "Demo fixture remains active: bundled full corpus not found (place scripture.sqlite under src-tauri/resources/).".into();
+                return Ok(report);
+            }
+        }
+
         if needs_seed(&open_connection(scripture_path)?)? {
-            if let Some(ref bundle) = bundled {
+            if let Some(bundle) = bundled {
                 fs::copy(bundle, scripture_path)?;
+                let conn = open_connection(scripture_path)?;
+                migrate_scripture(&conn)?;
+                validate_full_corpus(&conn)?;
                 report.upgraded = true;
                 report.message = "Installed bundled full corpus.".into();
             } else {
@@ -74,7 +180,7 @@ pub fn prepare_scripture_database(
         return Ok(report);
     }
 
-    if let Some(ref bundle) = bundled {
+    if let Some(bundle) = bundled {
         fs::copy(bundle, scripture_path)?;
         let conn = open_connection(scripture_path)?;
         migrate_scripture(&conn)?;
@@ -97,6 +203,14 @@ pub fn upgrade_to_bundle(
     _from: &CorpusManifest,
     to: &CorpusManifest,
 ) -> AppResult<CorpusUpgradeReport> {
+    let annotations_backup = if scripture_path.exists() {
+        let installed = open_connection(scripture_path)?;
+        migrate_scripture(&installed)?;
+        copy_translation_annotations(&installed).ok()
+    } else {
+        None
+    };
+
     let staging = scripture_path.with_extension("sqlite.staging");
     if staging.exists() {
         fs::remove_file(&staging)?;
@@ -106,6 +220,12 @@ pub fn upgrade_to_bundle(
     let staging_conn = open_connection(&staging)?;
     migrate_scripture(&staging_conn)?;
     validate_full_corpus(&staging_conn)?;
+    if let Some(rows) = annotations_backup {
+        if !rows.is_empty() {
+            crate::db::translation_annotations::restore_translation_annotations(&staging_conn, &rows)?;
+        }
+    }
+    drop(staging_conn);
 
     if workspace_path.exists() {
         backup_workspace_db(workspace_path)?;
@@ -124,7 +244,17 @@ pub fn upgrade_to_bundle(
     }
 
     let scripture = open_connection(scripture_path)?;
+    migrate_scripture(&scripture)?;
+    let after = read_corpus_manifest(&scripture)?;
+    if after.content_fingerprint != to.content_fingerprint {
+        return Err(AppError::msg(format!(
+            "Corpus activation failed: installed fingerprint {} does not match bundle {}",
+            after.content_fingerprint, to.content_fingerprint
+        )));
+    }
+
     let workspace = open_connection(workspace_path)?;
+    migrate_workspace(&workspace)?;
     let (checked, unresolved) = verify_captures(&scripture, &workspace)?;
 
     let from_label = if _from.is_demo {
@@ -224,5 +354,33 @@ mod tests {
         let (checked, unresolved) = verify_captures(&scripture, &workspace).unwrap();
         assert_eq!(checked, 0);
         assert_eq!(unresolved, 0);
+    }
+
+    #[test]
+    fn demo_upgrades_when_project_bundle_present() {
+        let Some(bundle) = development_bundled_corpus_path() else {
+            eprintln!("skip: no src-tauri/resources/scripture.sqlite");
+            return;
+        };
+        let dir = tempdir().unwrap();
+        let scripture_path = dir.path().join("scripture.sqlite");
+        let workspace_path = dir.path().join("workspace.sqlite");
+        let conn = open_connection(&scripture_path).unwrap();
+        migrate_scripture(&conn).unwrap();
+        seed_demo_corpus(&conn).unwrap();
+        assert!(is_demo_fixture(&conn).unwrap());
+        drop(conn);
+
+        let report =
+            prepare_scripture_database_at_paths(Some(&bundle), &scripture_path, &workspace_path)
+                .unwrap();
+        assert!(report.upgraded, "{}", report.message);
+        let after = open_connection(&scripture_path).unwrap();
+        migrate_scripture(&after).unwrap();
+        assert!(!is_demo_fixture(&after).unwrap());
+        validate_full_corpus(&after).unwrap();
+        let m = read_corpus_manifest(&after).unwrap();
+        let expected = bundled_manifest(&bundle).unwrap();
+        assert_eq!(m.content_fingerprint, expected.content_fingerprint);
     }
 }

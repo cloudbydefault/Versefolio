@@ -1,9 +1,7 @@
-use crate::corpus::activate::{bundled_corpus_path, prepare_scripture_database};
+use crate::corpus::activate::{prepare_scripture_database, resolve_bundled_corpus_path};
 use crate::corpus::manifest::read_corpus_manifest;
 use crate::db::open_connection;
-use crate::db::scripture::{
-    corpus_label, fts5_available, is_demo_fixture, migrate_scripture,
-};
+use crate::db::scripture::{corpus_label, fts5_available, is_demo_fixture, migrate_scripture};
 use crate::db::workspace::{get_setting, migrate_workspace, set_setting};
 use crate::error::AppResult;
 use crate::models::AppInitStatus;
@@ -17,9 +15,11 @@ pub struct AppState {
     pub workspace: Mutex<Connection>,
     pub scripture_path: PathBuf,
     pub workspace_path: PathBuf,
+    pub bundled_corpus_path: Option<PathBuf>,
     pub fts5_available: bool,
     pub corpus_upgrade_message: Option<String>,
     pub bundled_content_fingerprint: Option<String>,
+    pub app_version: String,
 }
 
 impl AppState {
@@ -32,12 +32,14 @@ impl AppState {
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");
 
-        let bundled_content_fingerprint = bundled_corpus_path(app).and_then(|p| {
-            open_connection(&p)
+        let bundled_corpus_path = resolve_bundled_corpus_path(Some(app));
+        let bundled_content_fingerprint = bundled_corpus_path.as_ref().and_then(|p| {
+            open_connection(p)
                 .ok()
                 .and_then(|c| read_corpus_manifest(&c).ok())
                 .map(|m| m.content_fingerprint)
         });
+
         let upgrade = prepare_scripture_database(app, &scripture_path, &workspace_path)?;
         let upgrade_message = if upgrade.upgraded {
             Some(upgrade.message)
@@ -57,14 +59,18 @@ impl AppState {
             set_setting(&workspace, "default_edition_id", "BSB")?;
         }
 
+        let app_version = app.package_info().version.to_string();
+
         Ok(Self {
             scripture: Mutex::new(scripture),
             workspace: Mutex::new(workspace),
             scripture_path,
             workspace_path,
+            bundled_corpus_path,
             fts5_available: fts,
             corpus_upgrade_message: upgrade_message,
             bundled_content_fingerprint,
+            app_version,
         })
     }
 
@@ -74,8 +80,13 @@ impl AppState {
         let default_edition_id = get_setting(&workspace, "default_edition_id")?
             .unwrap_or_else(|| "BSB".into());
         Ok(AppInitStatus {
+            app_version: self.app_version.clone(),
             scripture_path: self.scripture_path.display().to_string(),
             workspace_path: self.workspace_path.display().to_string(),
+            bundled_corpus_path: self
+                .bundled_corpus_path
+                .as_ref()
+                .map(|p| p.display().to_string()),
             fts5_available: self.fts5_available,
             corpus_label: corpus_label(&scripture)?,
             is_demo_fixture: is_demo_fixture(&scripture)?,
@@ -83,4 +94,5 @@ impl AppState {
             corpus_upgrade_message: self.corpus_upgrade_message.clone(),
         })
     }
+
 }

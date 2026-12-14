@@ -25,10 +25,10 @@ Engineering checks (not a substitute for manual GUI sign-off):
 | Activated corpus fingerprint & schema | `tests/runtime_corpus_acceptance.rs` |
 | French search + Strong normalization | Same test (`search_page`, `G25`/`G0025`) |
 | Library diagnostics | `get_library_diagnostics`: fingerprint, schema v6, Greek Strong count, **bundle vs installed** match |
-| Corpus upgrade path | Existing `corpus_full_upgrade` test |
+| Corpus upgrade path | `corpus_full_upgrade`, `corpus_demo_upgrade_startup` (demo app-data + bundle resolution) |
 | Greek / Hebrew / Strong regressions | `strong_identifier_integration`, `greek_overlay_*`, `corpus_repair_integration` |
 
-**Runtime behaviour:** `AppState` reads bundled `scripture.sqlite` fingerprint at launch; diagnostics compare it to the installed app-data corpus after `prepare_scripture_database` upgrade logic.
+**Runtime behaviour:** `resolve_bundled_corpus_path` checks Tauri `resource_dir()`, then `VERSEFOLIO_BUNDLED_CORPUS`, then `src-tauri/resources/scripture.sqlite` (dev). `prepare_scripture_database` upgrades demo/stale installed corpora before opening `AppState`; legacy `import_manifest` columns are migrated on open. Diagnostics read live DB paths, fingerprints, and token counts (no hardcoded expected totals).
 
 **DMG packaging:** `npm run tauri build` produces `Versefolio.app`; DMG step fails in restricted environments with `hdiutil: create failed - no mountable file systems`. Treat as packaging/CI environment issue, not app runtime regression.
 

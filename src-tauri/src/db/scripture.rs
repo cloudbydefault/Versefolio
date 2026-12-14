@@ -258,9 +258,15 @@ pub fn search_page(
     })
 }
 
+pub struct LibraryDiagnosticsContext<'a> {
+    pub active_corpus_path: &'a str,
+    pub bundled_corpus_path: Option<&'a str>,
+    pub bundled_fingerprint: Option<&'a str>,
+}
+
 pub fn library_diagnostics(
     conn: &Connection,
-    bundled_fingerprint: Option<&str>,
+    ctx: LibraryDiagnosticsContext<'_>,
 ) -> AppResult<crate::models::LibraryDiagnostics> {
     let editions = library_stats(conn)?
         .into_iter()
@@ -310,17 +316,34 @@ pub fn library_diagnostics(
             crate::db::translation_annotations::edition_status(conn, ed).ok()
         })
         .collect();
-    let bundled_matches_installed = bundled_fingerprint
+    let bundled_matches_installed = ctx
+        .bundled_fingerprint
         .map(|b| b == content_fingerprint)
-        .unwrap_or(true);
+        .unwrap_or(false);
+    let hebrew_token_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ol_tokens WHERE language IN ('heb', 'arc')",
+        [],
+        |r| r.get(0),
+    )?;
+    let greek_token_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ol_tokens WHERE language = 'grc'",
+        [],
+        |r| r.get(0),
+    )?;
+    let is_demo = is_demo_fixture(conn)?;
     Ok(crate::models::LibraryDiagnostics {
         editions,
         parser_version,
         source_zip_note,
         content_fingerprint,
         scripture_schema_version,
-        bundled_content_fingerprint: bundled_fingerprint.map(str::to_string),
+        is_demo_fixture: is_demo,
+        bundled_corpus_path: ctx.bundled_corpus_path.map(str::to_string),
+        active_corpus_path: ctx.active_corpus_path.to_string(),
+        bundled_content_fingerprint: ctx.bundled_fingerprint.map(str::to_string),
         bundled_matches_installed,
+        hebrew_token_count: hebrew_token_count as u64,
+        greek_token_count: greek_token_count as u64,
         greek_strong_annotated_tokens: greek_strong_annotated_tokens as u64,
         translation_annotations,
     })
