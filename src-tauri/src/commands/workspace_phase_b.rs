@@ -8,8 +8,14 @@ use crate::db::workspace_hierarchy::{
 };
 use crate::db::workspace_items_ext::{bulk_set_item_tags, move_items_to_space, reorder_space_items};
 use crate::db::workspace_notes::{create_standalone_note, update_standalone_note};
+use crate::db::workspace_passage::{
+    extend_passage_item, merge_passage_items, replace_passage_verses, undo_passage_mutation,
+};
 use crate::db::workspace_search::search_space;
-use crate::models::{SpaceDeletePlan, SpaceItemDetail, SpaceNoteRef, SpaceSearchHit, SpaceSummary};
+use crate::models::{
+    PassageMutationResult, PassageMutationUndo, SpaceDeletePlan, SpaceItemDetail, SpaceNoteRef,
+    SpaceSearchHit, SpaceSummary, VerseRef,
+};
 use crate::state::AppState;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -198,6 +204,61 @@ pub fn spaces_search(
 ) -> Result<Vec<SpaceSearchHit>, String> {
     let conn = state.workspace.lock().unwrap();
     search_space(&conn, &space_id, &query, include_descendants).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_passage_extend(
+    item_id: String,
+    verses: Vec<VerseRef>,
+    state: State<'_, AppState>,
+) -> Result<PassageMutationResult, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    let (item, undo) =
+        extend_passage_item(&scripture, &workspace, &item_id, &verses).map_err(|e| e.to_string())?;
+    Ok(PassageMutationResult { item, undo })
+}
+
+#[tauri::command]
+pub fn spaces_passage_set_verses(
+    item_id: String,
+    verses: Vec<VerseRef>,
+    state: State<'_, AppState>,
+) -> Result<PassageMutationResult, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    let before = crate::db::workspace::get_space_item(&scripture, &workspace, &item_id)
+        .map_err(|e| e.to_string())?;
+    let undo = PassageMutationUndo {
+        space_id: before.space_id.clone(),
+        items_before: vec![before],
+    };
+    let item = replace_passage_verses(&scripture, &workspace, &item_id, &verses)
+        .map_err(|e| e.to_string())?;
+    Ok(PassageMutationResult { item, undo })
+}
+
+#[tauri::command]
+pub fn spaces_passage_merge(
+    primary_id: String,
+    other_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<PassageMutationResult, String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    let (item, undo) = merge_passage_items(&scripture, &workspace, &primary_id, &other_ids)
+        .map_err(|e| e.to_string())?;
+    Ok(PassageMutationResult { item, undo })
+}
+
+#[tauri::command]
+pub fn spaces_passage_undo(
+    undo: PassageMutationUndo,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let scripture = state.scripture.lock().unwrap();
+    let workspace = state.workspace.lock().unwrap();
+    undo_passage_mutation(&scripture, &workspace, &undo).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

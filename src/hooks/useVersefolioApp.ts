@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { writeDndPayload } from "../lib/dndPayload";
 import { moveItemByDelta } from "../lib/reorderSpaceItems";
-import type { SpaceSearchHit, VerseRef } from "../types";
+import {
+  findAutoExtendCandidates,
+  findSameChapterPassageItems,
+  passagesMergeCompatible,
+} from "../lib/passageVerses";
+import type { PassageMutationUndo, SpaceSearchHit, VerseRef } from "../types";
 import {
   formatRefList,
   refsFromSelection,
@@ -28,7 +33,15 @@ export type ToastState =
   | { kind: "message"; text: string; tone?: "default" | "success" | "error" }
   | { kind: "undo"; text: string; item: SpaceItemDetail }
   | { kind: "undo_bulk"; text: string; items: SpaceItemDetail[] }
+  | { kind: "undo_passage"; text: string; undo: PassageMutationUndo }
   | null;
+
+export type PassageCapturePrompt = {
+  spaceId: string;
+  verses: VerseRef[];
+  candidates: SpaceItemDetail[];
+  bookName?: string;
+};
 
 export type InspectorTarget =
   | { type: "space"; spaceId: string }
@@ -116,6 +129,17 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const [toast, setToast] = useState<ToastState>(null);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [createSubSpaceParent, setCreateSubSpaceParent] = useState<SpaceSummary | null>(null);
+  const [passageCapturePrompt, setPassageCapturePrompt] =
+    useState<PassageCapturePrompt | null>(null);
+  const [addToExistingPrompt, setAddToExistingPrompt] =
+    useState<PassageCapturePrompt | null>(null);
+  const [mergePassagesPrompt, setMergePassagesPrompt] = useState<SpaceItemDetail[] | null>(
+    null,
+  );
+  const [editPassageState, setEditPassageState] = useState<{
+    item: SpaceItemDetail;
+    pendingAdd: VerseRef[];
+  } | null>(null);
 
   const selectedRefs = useMemo(() => refsFromSelection(selection), [selection]);
   const selectionLabel = useMemo(
@@ -253,6 +277,20 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   }, []);
 
   useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") clearSelection();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (centerView !== "scripture" && centerView !== "search") {
+      clearSelection();
+    }
+  }, [centerView]);
+
+  useEffect(() => {
     if (selectedRefs.length > 0) {
       setInspector((prev) =>
         prev.type === "space" || prev.type === "item" ? prev : { type: "selection" },
@@ -295,21 +333,33 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     rememberSelectionText(key, verse.display_text);
 
     if (ev.shiftKey && anchorKey) {
-      const next = selectRange(contextVerses, anchorKey, key, edition);
-      setSelection(next);
+      const range = selectRange(contextVerses, anchorKey, key, edition);
+      setSelection((prev) => {
+        const next = new Set(prev);
+        range.forEach((k) => next.add(k));
+        return next;
+      });
       contextVerses.forEach((v) => {
         const k = verseKey({ ...v, edition_id: edition });
-        if (next.has(k)) rememberSelectionText(k, v.display_text);
+        rememberSelectionText(k, v.display_text);
       });
+      setInspector((p) => (p.type === "none" ? { type: "selection" } : p));
       return;
     }
     if (ev.metaKey || ev.ctrlKey) {
       setSelection(toggleInSet(selection, key));
       setAnchorKey(key);
+      setInspector((p) => (p.type === "none" ? { type: "selection" } : p));
       return;
     }
-    setSelection(new Set([key]));
+    setSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
     setAnchorKey(key);
+    setInspector((p) => (p.type === "none" ? { type: "selection" } : p));
   };
 
   const clearSelection = () => {
@@ -327,30 +377,102 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     );
   };
 
-  const addSelectionToSpace = async (spaceId: string) => {
-    if (selectedRefs.length === 0) return;
+  const captureVersesToSpace = async (
+    spaceId: string,
+    verses: VerseRef[],
+    opts?: { forceSeparate?: boolean; successMessage?: string },
+  ): Promise<boolean> => {
+    if (verses.length === 0) return false;
+    const items =
+      spaceId === activeSpaceId && spaceItems.length > 0
+        ? spaceItems
+        : await api.spacesItems(spaceId);
+    const candidates = opts?.forceSeparate ? [] : findAutoExtendCandidates(items, verses);
+    if (candidates.length > 0) {
+      setPassageCapturePrompt({
+        spaceId,
+        verses,
+        candidates,
+        bookName: currentBookName,
+      });
+      return false;
+    }
     try {
-      await api.spacesAddItem(spaceId, selectedRefs);
+      await api.spacesAddItem(spaceId, verses);
       setToast({
         kind: "message",
-        text: "Passage added to Space.",
+        text: opts?.successMessage ?? "Passage added to Space.",
         tone: "success",
       });
       setSpaces(await api.spacesList());
       setActiveSpaceId(spaceId);
       await refreshSpaces();
+      clearSelection();
+      return true;
     } catch (e) {
       const msg = String(e);
-      if (msg.toLowerCase().includes("already captured")) {
-        setToast({
-          kind: "message",
-          text: "This passage is already in that Space.",
-          tone: "error",
-        });
-      } else {
-        setError(msg);
-      }
+      setToast({
+        kind: "message",
+        text: msg.toLowerCase().includes("already captured")
+          ? "This passage is already in that Space."
+          : msg,
+        tone: "error",
+      });
+      return false;
     }
+  };
+
+  const confirmExtendPassage = async (itemId: string, verses: VerseRef[], spaceId: string) => {
+    try {
+      const result = await api.spacesPassageExtend(itemId, verses);
+      setToast({
+        kind: "undo_passage",
+        text: "Passage extended.",
+        undo: result.undo,
+      });
+      setSpaces(await api.spacesList());
+      setActiveSpaceId(spaceId);
+      await refreshSpaces();
+      setPassageCapturePrompt(null);
+      setAddToExistingPrompt(null);
+      clearSelection();
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const confirmSeparatePassage = async (spaceId: string, verses: VerseRef[]) => {
+    const ok = await captureVersesToSpace(spaceId, verses, { forceSeparate: true });
+    if (ok) {
+      setPassageCapturePrompt(null);
+      setAddToExistingPrompt(null);
+    }
+  };
+
+  const addSelectionToSpace = async (spaceId: string) => {
+    if (selectedRefs.length === 0) return;
+    await captureVersesToSpace(spaceId, selectedRefs);
+  };
+
+  const openAddToExistingPassage = async () => {
+    if (selectedRefs.length === 0 || !activeSpaceId) return;
+    const items =
+      spaceItems.length > 0 ? spaceItems : await api.spacesItems(activeSpaceId);
+    const candidates = findSameChapterPassageItems(items, selectedRefs);
+    if (candidates.length === 0) {
+      setToast({
+        kind: "message",
+        text: "No compatible passage in this Space.",
+        tone: "error",
+      });
+      return;
+    }
+    setAddToExistingPrompt({
+      spaceId: activeSpaceId,
+      verses: selectedRefs,
+      candidates,
+      bookName: currentBookName,
+    });
   };
 
   const createSpace = async (name: string, capture = false) => {
@@ -374,16 +496,10 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const onDropSpace = async (spaceId: string, data: string) => {
     try {
       const verses = JSON.parse(data) as typeof selectedRefs;
-      await api.spacesAddItem(spaceId, verses);
-      setToast({
-        kind: "message",
-        text: "Dropped into Space.",
-        tone: "success",
+      await captureVersesToSpace(spaceId, verses, {
+        successMessage: "Dropped into Space.",
       });
       setDragOverSpaceId(null);
-      setSpaces(await api.spacesList());
-      setActiveSpaceId(spaceId);
-      await refreshSpaces();
     } catch (e) {
       const msg = String(e);
       if (msg.toLowerCase().includes("already captured")) {
@@ -536,6 +652,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   };
 
   const changeEdition = async (ed: string) => {
+    clearSelection();
     setEditionId(ed);
     await api.settingsSet("default_edition_id", ed);
     await loadChapter(ed, osisId, chapter);
@@ -596,6 +713,66 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     const block = `${selectionLabel}\n\n${lines.join("\n")}`;
     await navigator.clipboard.writeText(block);
     setToast({ kind: "message", text: "Copied selection.", tone: "success" });
+    clearSelection();
+  };
+
+  const openMergePassagesDialog = () => {
+    const items = spaceItems.filter(
+      (i) => selectedItemIds.includes(i.id) && i.item_kind === "passage",
+    );
+    if (!passagesMergeCompatible(items)) {
+      setToast({
+        kind: "message",
+        text: "Select two or more passage captures from the same chapter and edition.",
+        tone: "error",
+      });
+      return;
+    }
+    setMergePassagesPrompt(items);
+  };
+
+  const confirmMergePassages = async (primaryId: string) => {
+    const items = mergePassagesPrompt;
+    if (!items) return;
+    const otherIds = items.filter((i) => i.id !== primaryId).map((i) => i.id);
+    try {
+      const result = await api.spacesPassageMerge(primaryId, otherIds);
+      setToast({
+        kind: "undo_passage",
+        text: "Passages merged.",
+        undo: result.undo,
+      });
+      setMergePassagesPrompt(null);
+      setSelectedItemIds([]);
+      await refreshSpaces();
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const openEditPassage = (item: SpaceItemDetail) => {
+    const pendingAdd =
+      selectedRefs.length > 0 && selectedRefs[0].edition_id === item.edition_id
+        ? selectedRefs
+        : [];
+    setEditPassageState({ item, pendingAdd });
+  };
+
+  const saveEditedPassage = async (refs: VerseRef[]) => {
+    if (!editPassageState) return;
+    try {
+      const result = await api.spacesPassageSetVerses(editPassageState.item.id, refs);
+      setToast({
+        kind: "undo_passage",
+        text: "Passage updated.",
+        undo: result.undo,
+      });
+      setEditPassageState(null);
+      clearSelection();
+      await refreshSpaces();
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
   };
 
   const flushPendingNoteSave = useCallback(async () => {
@@ -686,12 +863,10 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
 
   const onDropVersesPayload = async (spaceId: string, verses: VerseRef[]) => {
     try {
-      await api.spacesAddItem(spaceId, verses);
-      setToast({ kind: "message", text: "Dropped into Space.", tone: "success" });
+      await captureVersesToSpace(spaceId, verses, {
+        successMessage: "Dropped into Space.",
+      });
       setDragOverSpaceId(null);
-      setSpaces(await api.spacesList());
-      setActiveSpaceId(spaceId);
-      await refreshSpaces();
     } catch (e) {
       const msg = String(e);
       setToast({
@@ -1023,6 +1198,22 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     navigateTo,
     stepChapter,
     copySelection,
+    captureVersesToSpace,
+    passageCapturePrompt,
+    setPassageCapturePrompt,
+    addToExistingPrompt,
+    setAddToExistingPrompt,
+    confirmExtendPassage,
+    confirmSeparatePassage,
+    openAddToExistingPassage,
+    mergePassagesPrompt,
+    setMergePassagesPrompt,
+    openMergePassagesDialog,
+    confirmMergePassages,
+    editPassageState,
+    setEditPassageState,
+    openEditPassage,
+    saveEditedPassage,
     selectSpace,
     openCaptureInReader,
     refreshSpaces,

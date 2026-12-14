@@ -9,6 +9,8 @@ import type {
   SearchHit,
   SearchPageResult,
   SearchSuggestion,
+  PassageMutationResult,
+  PassageMutationUndo,
   SpaceDeletePlan,
   SpaceItemDetail,
   SpaceSearchHit,
@@ -235,6 +237,14 @@ export const api = {
     invoke<SpaceItemDetail[]>("spaces_items_move", { itemIds, destSpaceId, mode }),
   spacesItemsBulkTags: (itemIds: string[], tags: string[]) =>
     invoke<void>("spaces_items_bulk_tags", { itemIds, tags }),
+  spacesPassageExtend: (itemId: string, verses: import("../types").VerseRef[]) =>
+    invoke<PassageMutationResult>("spaces_passage_extend", { itemId, verses }),
+  spacesPassageSetVerses: (itemId: string, verses: import("../types").VerseRef[]) =>
+    invoke<PassageMutationResult>("spaces_passage_set_verses", { itemId, verses }),
+  spacesPassageMerge: (primaryId: string, otherIds: string[]) =>
+    invoke<PassageMutationResult>("spaces_passage_merge", { primaryId, otherIds }),
+  spacesPassageUndo: (undo: PassageMutationUndo) =>
+    invoke<void>("spaces_passage_undo", { undo }),
   spacesNoteCreate: (spaceId: string, title: string) =>
     invoke<SpaceItemDetail>("spaces_note_create", { spaceId, title }),
   spacesNoteUpdate: (

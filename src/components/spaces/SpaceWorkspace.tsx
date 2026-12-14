@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileText, Plus } from "lucide-react";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button, Input } from "../ui";
+import { passagesMergeCompatible } from "../../lib/passageVerses";
 import { BulkTagDialog } from "./BulkTagDialog";
 import { MarkdownNoteEditor } from "./MarkdownNoteEditor";
 import { SpaceItemList } from "./SpaceItemList";
@@ -12,6 +13,10 @@ export function SpaceWorkspace({ app }: { app: App }) {
   const [bulkTagOpen, setBulkTagOpen] = useState(false);
   const space = app.spaces.find((s) => s.id === app.activeSpaceId);
   const childSpaces = app.spaces.filter((s) => s.parent_id === space?.id);
+  const selectedPassages = app.spaceItems.filter(
+    (i) => app.selectedItemIds.includes(i.id) && i.item_kind === "passage",
+  );
+  const canMergePassages = passagesMergeCompatible(selectedPassages);
 
   const filteredItems = app.spaceItems.filter((item) => {
     if (app.spaceItemFilter === "all") return true;
@@ -109,6 +114,11 @@ export function SpaceWorkspace({ app }: { app: App }) {
           <Button variant="ghost" size="sm" onClick={() => setBulkTagOpen(true)}>
             Tag
           </Button>
+          {canMergePassages && (
+            <Button variant="ghost" size="sm" onClick={() => app.openMergePassagesDialog()}>
+              Merge passages
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => void app.bulkRemoveSelected()}>
             Remove
           </Button>

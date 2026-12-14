@@ -7,6 +7,7 @@ export function SelectionToolbar({
   onCopy,
   onClear,
   onAddToSpace,
+  onAddToExisting,
   onDragStart,
 }: {
   count: number;
@@ -14,6 +15,7 @@ export function SelectionToolbar({
   onCopy: () => void;
   onClear: () => void;
   onAddToSpace: () => void;
+  onAddToExisting?: () => void;
   onDragStart: (e: React.DragEvent) => void;
 }) {
   if (count === 0) return null;
@@ -26,6 +28,11 @@ export function SelectionToolbar({
         <FolderPlus size={14} />
         Add to Space
       </Button>
+      {onAddToExisting && (
+        <Button variant="ghost" size="sm" onClick={onAddToExisting}>
+          Add to existing passage
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"

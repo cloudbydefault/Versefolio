@@ -194,7 +194,10 @@ function TokenButton({
       type="button"
       className="ol-token"
       title={title || token.surface_text}
-      onClick={() => onTokenClick(token)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onTokenClick(token);
+      }}
     >
       {token.surface_text}
     </button>
@@ -245,7 +248,10 @@ function StrongsVerseText({
               type="button"
               className="strongs-word"
               title={ids.length > 1 ? ids.join(" · ") : primary || ann.strong_ids}
-              onClick={() => onAnnotatedWordClick(ann)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onAnnotatedWordClick(ann);
+              }}
             >
               {seg.text}
               {showNumbers && primary ? (

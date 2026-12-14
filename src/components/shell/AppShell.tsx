@@ -9,7 +9,10 @@ import { useAnnotationOperation } from "../../hooks/useAnnotationOperation";
 import { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button } from "../ui";
 import { CenterWorkspace } from "./CenterWorkspace";
+import { PassageCaptureDialog } from "../reader/PassageCaptureDialog";
 import { CreateSubSpaceDialog } from "../spaces/CreateSubSpaceDialog";
+import { EditPassageDialog } from "../spaces/EditPassageDialog";
+import { MergePassagesDialog } from "../spaces/MergePassagesDialog";
 import { CreateSpaceDialog } from "./CreateSpaceDialog";
 import { Sidebar } from "./Sidebar";
 import { StudyInspector } from "./StudyInspector";
@@ -111,6 +114,74 @@ export function AppShell() {
         onClose={() => app.setCreateSpaceOpen(false)}
         onCreate={(name, capture) => void app.createSpace(name, capture)}
       />
+
+      {app.passageCapturePrompt && (
+        <PassageCaptureDialog
+          spaceName={
+            app.spaces.find((s) => s.id === app.passageCapturePrompt!.spaceId)?.name ?? "Space"
+          }
+          adding={app.passageCapturePrompt.verses}
+          candidates={app.passageCapturePrompt.candidates}
+          bookName={app.passageCapturePrompt.bookName}
+          onClose={() => app.setPassageCapturePrompt(null)}
+          onExtend={(itemId) =>
+            app.confirmExtendPassage(
+              itemId,
+              app.passageCapturePrompt!.verses,
+              app.passageCapturePrompt!.spaceId,
+            )
+          }
+          onSeparate={() =>
+            app.confirmSeparatePassage(
+              app.passageCapturePrompt!.spaceId,
+              app.passageCapturePrompt!.verses,
+            )
+          }
+        />
+      )}
+
+      {app.addToExistingPrompt && (
+        <PassageCaptureDialog
+          spaceName={
+            app.spaces.find((s) => s.id === app.addToExistingPrompt!.spaceId)?.name ?? "Space"
+          }
+          adding={app.addToExistingPrompt.verses}
+          candidates={app.addToExistingPrompt.candidates}
+          bookName={app.addToExistingPrompt.bookName}
+          onClose={() => app.setAddToExistingPrompt(null)}
+          onExtend={(itemId) =>
+            app.confirmExtendPassage(
+              itemId,
+              app.addToExistingPrompt!.verses,
+              app.addToExistingPrompt!.spaceId,
+            )
+          }
+          onSeparate={() =>
+            app.confirmSeparatePassage(
+              app.addToExistingPrompt!.spaceId,
+              app.addToExistingPrompt!.verses,
+            )
+          }
+        />
+      )}
+
+      {app.mergePassagesPrompt && (
+        <MergePassagesDialog
+          items={app.mergePassagesPrompt}
+          onClose={() => app.setMergePassagesPrompt(null)}
+          onConfirm={(primaryId) => app.confirmMergePassages(primaryId)}
+        />
+      )}
+
+      {app.editPassageState && (
+        <EditPassageDialog
+          item={app.editPassageState.item}
+          pendingAdd={app.editPassageState.pendingAdd}
+          bookName={app.editPassageState.item.verses[0]?.book_name}
+          onClose={() => app.setEditPassageState(null)}
+          onSave={(refs) => app.saveEditedPassage(refs)}
+        />
+      )}
 
       {app.createSubSpaceParent && (
         <CreateSubSpaceDialog

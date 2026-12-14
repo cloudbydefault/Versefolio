@@ -154,6 +154,9 @@ export function CenterWorkspace({
                 if (app.activeSpaceId) void app.addSelectionToSpace(app.activeSpaceId);
                 else app.setCreateSpaceOpen(true);
               }}
+              onAddToExisting={
+                app.activeSpaceId ? () => void app.openAddToExistingPassage() : undefined
+              }
               onDragStart={app.startDragSelection}
             />
           </>
@@ -422,6 +425,9 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
           if (app.activeSpaceId) void app.addSelectionToSpace(app.activeSpaceId);
           else app.setCreateSpaceOpen(true);
         }}
+        onAddToExisting={
+          app.activeSpaceId ? () => void app.openAddToExistingPassage() : undefined
+        }
         onDragStart={app.startDragSelection}
       />
     </>

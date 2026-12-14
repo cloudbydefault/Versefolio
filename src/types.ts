@@ -112,6 +112,16 @@ export interface SpaceItemVerse extends VerseDetail {
   text_unresolved?: boolean;
 }
 
+export interface PassageMutationUndo {
+  space_id: string;
+  items_before: SpaceItemDetail[];
+}
+
+export interface PassageMutationResult {
+  item: SpaceItemDetail;
+  undo: PassageMutationUndo;
+}
+
 export interface SpaceItemDetail {
   id: string;
   space_id: string;

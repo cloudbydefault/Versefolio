@@ -266,6 +266,18 @@ function SpaceItemCard({
         </div>
       )}
       <div className="capture-card__actions">
+        {item.item_kind === "passage" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              app.openEditPassage(item);
+            }}
+          >
+            Edit passage
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

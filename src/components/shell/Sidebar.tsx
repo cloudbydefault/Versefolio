@@ -186,6 +186,14 @@ export function Sidebar({
             void app.removeItem(app.itemContextMenu!.item.id);
             app.setItemContextMenu(null);
           }}
+          onEditPassage={
+            app.itemContextMenu.item.item_kind === "passage"
+              ? () => {
+                  app.openEditPassage(app.itemContextMenu!.item);
+                  app.setItemContextMenu(null);
+                }
+              : undefined
+          }
         />
       )}
     </aside>

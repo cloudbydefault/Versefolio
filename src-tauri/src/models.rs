@@ -140,6 +140,18 @@ fn default_item_kind() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PassageMutationUndo {
+    pub space_id: String,
+    pub items_before: Vec<SpaceItemDetail>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PassageMutationResult {
+    pub item: SpaceItemDetail,
+    pub undo: PassageMutationUndo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TagInfo {
     pub id: String,
     pub name: String,
