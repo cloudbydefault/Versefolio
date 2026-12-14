@@ -17,6 +17,7 @@ import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation"
 import { operationKindLabel } from "../../hooks/useAnnotationOperation";
 import { AnnotationOperationPanel } from "./AnnotationOperationPanel";
 import { LibraryFooter } from "./LibraryFooter";
+import { SpacesTree } from "../spaces/SpacesTree";
 import { SpaceContextMenu } from "./SpaceContextMenu";
 
 type App = ReturnType<typeof useVersefolioApp>;
@@ -98,44 +99,7 @@ export function Sidebar({
                 <Plus size={14} />
                 New Space
               </Button>
-              {app.spaces.length === 0 ? (
-                <p style={{ padding: "8px 12px", color: "var(--color-text-tertiary)", fontSize: 12 }}>
-                  Create a Space to collect passages while you read or search.
-                </p>
-              ) : (
-                app.spaces.map((space) => (
-                  <div key={space.id}>
-                    <button
-                      type="button"
-                      className={`space-row ${app.dragOverSpaceId === space.id ? "space-row--drop" : ""}`}
-                      aria-selected={app.activeSpaceId === space.id}
-                      onClick={() => app.selectSpace(space.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setCtx({ space, x: e.clientX, y: e.clientY });
-                      }}
-                      onDragOver={(e) => {
-                        if (e.dataTransfer.types.includes(app.DND_MIME)) {
-                          e.preventDefault();
-                          app.setDragOverSpaceId(space.id);
-                        }
-                      }}
-                      onDragLeave={() => app.setDragOverSpaceId(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const data = e.dataTransfer.getData(app.DND_MIME);
-                        if (data) void app.onDropSpace(space.id, data);
-                      }}
-                    >
-                      <FolderKanban size={14} strokeWidth={1.75} aria-hidden />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {space.name}
-                      </span>
-                      <span className="space-row__meta">{space.item_count}</span>
-                    </button>
-                  </div>
-                ))
-              )}
+              <SpacesTree app={app} />
             </div>
           )}
         </div>
@@ -154,23 +118,32 @@ export function Sidebar({
         onThemeChange={setTheme}
       />
 
-      {ctx && (
+      {(ctx || app.spaceContextMenu) && (
         <SpaceContextMenu
-          x={ctx.x}
-          y={ctx.y}
-          space={ctx.space}
-          onClose={() => setCtx(null)}
-          onOpen={() => {
-            app.selectSpace(ctx.space.id);
+          x={(ctx ?? app.spaceContextMenu)!.x}
+          y={(ctx ?? app.spaceContextMenu)!.y}
+          space={(ctx ?? app.spaceContextMenu)!.space}
+          onClose={() => {
             setCtx(null);
+            app.setSpaceContextMenu(null);
+          }}
+          onOpen={() => {
+            const s = (ctx ?? app.spaceContextMenu)!.space;
+            void app.selectSpace(s.id);
+            setCtx(null);
+            app.setSpaceContextMenu(null);
           }}
           onRename={() => {
-            app.setInspector({ type: "space", spaceId: ctx.space.id });
+            const s = (ctx ?? app.spaceContextMenu)!.space;
+            app.setInspector({ type: "space", spaceId: s.id });
             setCtx(null);
+            app.setSpaceContextMenu(null);
           }}
           onDelete={() => {
-            void app.deleteSpace(ctx.space.id);
+            const s = (ctx ?? app.spaceContextMenu)!.space;
+            void app.deleteSpace(s.id);
             setCtx(null);
+            app.setSpaceContextMenu(null);
           }}
         />
       )}

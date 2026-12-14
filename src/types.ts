@@ -96,8 +96,16 @@ export interface SpaceSummary {
   id: string;
   name: string;
   note: string | null;
+  description?: string | null;
+  parent_id?: string | null;
+  icon?: string | null;
+  color?: string | null;
+  sort_order?: number;
+  is_expanded?: boolean;
   item_count: number;
+  child_count?: number;
   updated_at: string;
+  created_at?: string | null;
 }
 
 export interface SpaceItemVerse extends VerseDetail {
@@ -112,11 +120,51 @@ export interface SpaceItemDetail {
   note: string | null;
   verses: SpaceItemVerse[];
   tags: string[];
-  item_kind?: "passage" | "lexical";
+  item_kind?: "passage" | "lexical" | "note";
   lexical_strong?: string | null;
   lexical_lemma?: string | null;
   lexical_language?: string | null;
   lexical_label?: string | null;
+  title?: string | null;
+  body_markdown?: string | null;
+  updated_at?: string | null;
+  note_refs?: SpaceNoteRef[];
+}
+
+export interface SpaceNoteRef {
+  ref_kind: string;
+  edition_id?: string | null;
+  osis_id?: string | null;
+  chapter?: number | null;
+  verse?: number | null;
+  strong_id?: string | null;
+  linked_item_id?: string | null;
+}
+
+export interface SpaceSearchHit {
+  space_id: string;
+  space_name: string;
+  item_id: string | null;
+  item_kind: string;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
+export interface SpaceDeletePlan {
+  space_id: string;
+  child_count: number;
+  item_count: number;
+}
+
+export interface WorkspaceBackupManifest {
+  versefolio_backup: string;
+  created_at: string;
+  workspace_schema_version: number;
+  space_count: number;
+  space_item_count: number;
+  note_count: number;
+  preferences_included: boolean;
 }
 
 export interface TagInfo {
@@ -244,6 +292,7 @@ export function parseVerseKey(key: string): VerseRef | null {
 }
 
 export const DND_MIME = "application/vnd.versefolio.verse-refs+json";
+export const DND_PAYLOAD_MIME = "application/vnd.versefolio.dnd+json";
 
 /** @deprecated use CenterView */
 export type NavSection = CenterView;

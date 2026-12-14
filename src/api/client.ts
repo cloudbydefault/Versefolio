@@ -8,9 +8,12 @@ import type {
   SearchHit,
   SearchPageResult,
   SearchSuggestion,
+  SpaceDeletePlan,
   SpaceItemDetail,
+  SpaceSearchHit,
   SpaceSummary,
   TagInfo,
+  WorkspaceBackupManifest,
   LexiconEntry,
   LexiconOccurrence,
   OlToken,
@@ -181,6 +184,90 @@ export const api = {
     invoke<void>("item_set_tags", { itemId, tags }),
   spacesGetTags: (spaceId: string) =>
     invoke<string[]>("spaces_get_tags", { spaceId }),
+  spacesCreateChild: (parentId: string, name: string, description?: string) =>
+    invoke<SpaceSummary>("spaces_create_child", {
+      parentId,
+      name,
+      description: description ?? null,
+    }),
+  spacesMove: (spaceId: string, parentId: string | null, sortOrder?: number) =>
+    invoke<void>("spaces_move", {
+      spaceId,
+      parentId,
+      sortOrder: sortOrder ?? null,
+    }),
+  spacesReorder: (orderedIds: string[]) =>
+    invoke<void>("spaces_reorder", { orderedIds }),
+  spacesSetExpanded: (spaceId: string, expanded: boolean) =>
+    invoke<void>("spaces_set_expanded", { spaceId, expanded }),
+  spacesUpdateMeta: (
+    spaceId: string,
+    fields: {
+      name?: string;
+      note?: string;
+      description?: string;
+      icon?: string;
+      color?: string;
+    },
+  ) =>
+    invoke<SpaceSummary>("spaces_update_meta", {
+      spaceId,
+      name: fields.name ?? null,
+      note: fields.note ?? null,
+      description: fields.description ?? null,
+      icon: fields.icon ?? null,
+      color: fields.color ?? null,
+    }),
+  spacesDeletePlan: (spaceId: string) =>
+    invoke<SpaceDeletePlan>("spaces_delete_plan", { spaceId }),
+  spacesDeleteWithStrategy: (
+    spaceId: string,
+    strategy: string,
+    moveItemsTo?: string,
+  ) =>
+    invoke<void>("spaces_delete_with_strategy", {
+      spaceId,
+      strategy,
+      moveItemsTo: moveItemsTo ?? null,
+    }),
+  spacesBreadcrumb: (spaceId: string) =>
+    invoke<SpaceSummary[]>("spaces_breadcrumb", { spaceId }),
+  spacesItemsReorder: (spaceId: string, orderedIds: string[]) =>
+    invoke<void>("spaces_items_reorder", { spaceId, orderedIds }),
+  spacesItemsMove: (itemIds: string[], destSpaceId: string, mode: "move" | "copy") =>
+    invoke<SpaceItemDetail[]>("spaces_items_move", { itemIds, destSpaceId, mode }),
+  spacesItemsBulkTags: (itemIds: string[], tags: string[]) =>
+    invoke<void>("spaces_items_bulk_tags", { itemIds, tags }),
+  spacesNoteCreate: (spaceId: string, title: string) =>
+    invoke<SpaceItemDetail>("spaces_note_create", { spaceId, title }),
+  spacesNoteUpdate: (
+    itemId: string,
+    fields: { title?: string; bodyMarkdown?: string },
+  ) =>
+    invoke<SpaceItemDetail>("spaces_note_update", {
+      item_id: itemId,
+      title: fields.title ?? null,
+      bodyMarkdown: fields.bodyMarkdown ?? null,
+      refs: null,
+    }),
+  spacesSearch: (spaceId: string, query: string, includeDescendants: boolean) =>
+    invoke<SpaceSearchHit[]>("spaces_search", {
+      spaceId,
+      query,
+      includeDescendants,
+    }),
+  workspaceCreateBackup: (destPath: string, uiPrefs?: Record<string, unknown>) =>
+    invoke<WorkspaceBackupManifest>("workspace_create_backup", {
+      destPath,
+      uiPrefs: uiPrefs ?? null,
+    }),
+  workspaceRestorePreview: (backupPath: string) =>
+    invoke<{ compatible: boolean; manifest: WorkspaceBackupManifest; warnings: string[] }>(
+      "workspace_restore_preview",
+      { backupPath },
+    ),
+  workspaceRestore: (backupPath: string) =>
+    invoke<string>("workspace_restore", { backupPath }),
   settingsGet: (key: string) => invoke<string | null>("settings_get", { key }),
   settingsSet: (key: string, value: string) =>
     invoke<void>("settings_set", { key, value }),

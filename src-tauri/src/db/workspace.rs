@@ -1,14 +1,83 @@
 use crate::db::scripture::verse_display;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    SpaceItemDetail, SpaceItemVerse, SpaceSummary, TagInfo, VerseRef,
+    SpaceItemDetail, SpaceItemVerse, SpaceNoteRef, SpaceSummary, TagInfo, VerseRef,
 };
 use chrono::Utc;
 use rusqlite::{params, Connection};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-pub const WORKSPACE_SCHEMA_VERSION: i64 = 2;
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 3;
+
+pub fn read_workspace_schema_version(conn: &Connection) -> i64 {
+    conn.query_row(
+        "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='workspace_schema_version'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap_or(1)
+}
+
+pub(crate) struct SpaceRow {
+    pub id: String,
+    pub name: String,
+    pub note: Option<String>,
+    pub description: Option<String>,
+    pub parent_id: Option<String>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub sort_order: i32,
+    pub is_expanded: i32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl SpaceRow {
+    pub fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            note: row.get(2)?,
+            description: row.get(3)?,
+            parent_id: row.get(4)?,
+            icon: row.get(5)?,
+            color: row.get(6)?,
+            sort_order: row.get(7)?,
+            is_expanded: row.get(8)?,
+            created_at: row.get(9)?,
+            updated_at: row.get(10)?,
+        })
+    }
+
+    pub fn into_summary(self, conn: &Connection) -> AppResult<SpaceSummary> {
+        let item_count: u32 = conn.query_row(
+            "SELECT COUNT(*) FROM space_items WHERE space_id = ?1",
+            params![self.id],
+            |r| r.get(0),
+        )?;
+        let child_count: u32 = conn.query_row(
+            "SELECT COUNT(*) FROM spaces WHERE parent_id = ?1",
+            params![self.id],
+            |r| r.get(0),
+        )?;
+        Ok(SpaceSummary {
+            id: self.id,
+            name: self.name,
+            note: self.note,
+            description: self.description,
+            parent_id: self.parent_id,
+            icon: self.icon,
+            color: self.color,
+            sort_order: self.sort_order,
+            is_expanded: self.is_expanded != 0,
+            item_count,
+            child_count,
+            updated_at: self.updated_at,
+            created_at: Some(self.created_at),
+        })
+    }
+}
 
 pub fn backup_workspace_db(workspace_path: &std::path::Path) -> AppResult<std::path::PathBuf> {
     use crate::db::sqlite_file_backup;
@@ -94,16 +163,77 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
             [],
         )?;
     }
+    let ver = read_workspace_schema_version(conn);
+    if ver < 3 {
+        migrate_workspace_v3(conn)?;
+        conn.execute(
+            "UPDATE schema_meta SET value='3' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+    }
     Ok(())
 }
 
-fn new_id(prefix: &str) -> String {
+fn migrate_workspace_v3(conn: &Connection) -> AppResult<()> {
+    let tx = conn.unchecked_transaction()?;
+    for sql in [
+        "ALTER TABLE spaces ADD COLUMN parent_id TEXT REFERENCES spaces(id)",
+        "ALTER TABLE spaces ADD COLUMN description TEXT",
+        "ALTER TABLE spaces ADD COLUMN icon TEXT",
+        "ALTER TABLE spaces ADD COLUMN color TEXT",
+        "ALTER TABLE spaces ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE spaces ADD COLUMN is_expanded INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE space_items ADD COLUMN title TEXT",
+        "ALTER TABLE space_items ADD COLUMN body_markdown TEXT",
+        "ALTER TABLE space_items ADD COLUMN updated_at TEXT",
+    ] {
+        let _ = tx.execute(sql, []);
+    }
+    tx.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS space_note_refs (
+            id INTEGER PRIMARY KEY,
+            note_item_id TEXT NOT NULL REFERENCES space_items(id) ON DELETE CASCADE,
+            ref_kind TEXT NOT NULL,
+            edition_id TEXT,
+            osis_id TEXT,
+            chapter INTEGER,
+            verse INTEGER,
+            strong_id TEXT,
+            linked_item_id TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_spaces_parent ON spaces(parent_id, sort_order);
+        CREATE INDEX IF NOT EXISTS idx_space_items_space_order ON space_items(space_id, sort_order);
+        CREATE INDEX IF NOT EXISTS idx_space_note_refs_note ON space_note_refs(note_item_id);
+        ",
+    )?;
+    let ids: Vec<String> = {
+        let mut stmt = tx.prepare("SELECT id FROM spaces ORDER BY updated_at DESC, rowid")?;
+        let mut rows = stmt.query([])?;
+        let mut ids = Vec::new();
+        while let Some(row) = rows.next()? {
+            ids.push(row.get(0)?);
+        }
+        ids
+    };
+    for (idx, id) in ids.into_iter().enumerate() {
+        tx.execute(
+            "UPDATE spaces SET sort_order = ?1, parent_id = NULL WHERE id = ?2",
+            params![idx as i32, id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn new_id(prefix: &str) -> String {
     let mut hasher = DefaultHasher::new();
     Utc::now().timestamp_nanos_opt().unwrap_or(0).hash(&mut hasher);
     format!("{prefix}-{:x}", hasher.finish())
 }
 
-fn capture_key(refs: &[VerseRef]) -> String {
+pub(crate) fn capture_key(refs: &[VerseRef]) -> String {
     let mut parts: Vec<String> = refs
         .iter()
         .map(|r| format!("{}:{}:{}:{}", r.edition_id, r.osis_id, r.chapter, r.verse))
@@ -114,37 +244,46 @@ fn capture_key(refs: &[VerseRef]) -> String {
 
 pub fn list_spaces(conn: &Connection) -> AppResult<Vec<SpaceSummary>> {
     let mut stmt = conn.prepare(
-        "SELECT s.id, s.name, s.note, s.updated_at,
-                (SELECT COUNT(*) FROM space_items si WHERE si.space_id = s.id) AS item_count
-         FROM spaces s
-         ORDER BY s.updated_at DESC",
+        "SELECT id, name, note, description, parent_id, icon, color, sort_order, is_expanded,
+                created_at, updated_at
+         FROM spaces
+         ORDER BY COALESCE(parent_id, ''), sort_order, name COLLATE NOCASE",
     )?;
-    let rows = stmt.query_map([], |row| {
-        Ok(SpaceSummary {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            note: row.get(2)?,
-            updated_at: row.get(3)?,
-            item_count: row.get(4)?,
-        })
-    })?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    let rows = stmt.query_map([], SpaceRow::from_row)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?.into_summary(conn)?);
+    }
+    Ok(out)
 }
 
 pub fn create_space(conn: &Connection, name: &str, note: Option<&str>) -> AppResult<SpaceSummary> {
     let id = new_id("sp");
     let now = Utc::now().to_rfc3339();
-    conn.execute(
-        "INSERT INTO spaces (id, name, note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, name, note, now, now],
+    let sort_order = conn.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM spaces WHERE parent_id IS NULL",
+        [],
+        |r| r.get::<_, i32>(0),
     )?;
-    Ok(SpaceSummary {
+    conn.execute(
+        "INSERT INTO spaces (id, name, note, description, parent_id, sort_order, is_expanded, created_at, updated_at)
+         VALUES (?1, ?2, ?3, NULL, NULL, ?4, 1, ?5, ?5)",
+        params![id, name, note, sort_order, now],
+    )?;
+    SpaceRow {
         id,
         name: name.to_string(),
         note: note.map(str::to_string),
+        description: None,
+        parent_id: None,
+        icon: None,
+        color: None,
+        sort_order,
+        is_expanded: 1,
+        created_at: now.clone(),
         updated_at: now,
-        item_count: 0,
-    })
+    }
+    .into_summary(conn)
 }
 
 pub fn update_space(
@@ -220,7 +359,7 @@ fn load_item_verses(
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-fn load_item_tags(conn: &Connection, item_id: &str) -> AppResult<Vec<String>> {
+pub(crate) fn load_item_tags(conn: &Connection, item_id: &str) -> AppResult<Vec<String>> {
     let mut stmt = conn.prepare(
         "SELECT t.name FROM tags t
          JOIN space_item_tags sit ON sit.tag_id = t.id
@@ -237,7 +376,8 @@ pub fn list_space_items(
     space_id: &str,
 ) -> AppResult<Vec<SpaceItemDetail>> {
     let mut stmt = workspace.prepare(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
+        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
+                lexical_language, lexical_label, title, body_markdown, updated_at
          FROM space_items
          WHERE space_id = ?1
          ORDER BY sort_order",
@@ -259,6 +399,10 @@ pub fn list_space_items(
                 lexical_lemma: row.get(7)?,
                 lexical_language: row.get(8)?,
                 lexical_label: row.get(9)?,
+                title: row.get(10)?,
+                body_markdown: row.get(11)?,
+                updated_at: row.get(12)?,
+                note_refs: vec![],
             },
         ))
     })?;
@@ -266,11 +410,35 @@ pub fn list_space_items(
     for row in rows {
         let (id, mut detail) = row?;
         detail.id = id.clone();
-        detail.verses = load_item_verses(scripture, workspace, &id)?;
+        if detail.item_kind != "note" {
+            detail.verses = load_item_verses(scripture, workspace, &id)?;
+        }
         detail.tags = load_item_tags(workspace, &id)?;
+        if detail.item_kind == "note" {
+            detail.note_refs = load_note_refs(workspace, &id)?;
+        }
         items.push(detail);
     }
     Ok(items)
+}
+
+pub fn load_note_refs(conn: &Connection, note_item_id: &str) -> AppResult<Vec<SpaceNoteRef>> {
+    let mut stmt = conn.prepare(
+        "SELECT ref_kind, edition_id, osis_id, chapter, verse, strong_id, linked_item_id
+         FROM space_note_refs WHERE note_item_id = ?1 ORDER BY sort_order",
+    )?;
+    let rows = stmt.query_map(params![note_item_id], |row| {
+        Ok(SpaceNoteRef {
+            ref_kind: row.get(0)?,
+            edition_id: row.get(1)?,
+            osis_id: row.get(2)?,
+            chapter: row.get::<_, Option<u32>>(3)?,
+            verse: row.get::<_, Option<u32>>(4)?,
+            strong_id: row.get(5)?,
+            linked_item_id: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
 pub fn add_space_item(
@@ -350,7 +518,57 @@ pub fn add_space_item(
         lexical_lemma: None,
         lexical_language: None,
         lexical_label: None,
+        title: None,
+        body_markdown: None,
+        updated_at: Some(now.clone()),
+        note_refs: vec![],
     };
+    Ok(detail)
+}
+
+pub fn get_space_item(
+    scripture: &Connection,
+    workspace: &Connection,
+    item_id: &str,
+) -> AppResult<SpaceItemDetail> {
+    let mut detail = load_space_item(workspace, item_id)?;
+    if detail.item_kind != "note" {
+        detail.verses = load_item_verses(scripture, workspace, item_id)?;
+    }
+    Ok(detail)
+}
+
+pub fn load_space_item(workspace: &Connection, item_id: &str) -> AppResult<SpaceItemDetail> {
+    let mut detail = workspace.query_row(
+        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
+                lexical_language, lexical_label, title, body_markdown, updated_at
+         FROM space_items WHERE id = ?1",
+        params![item_id],
+        |row| {
+            Ok(SpaceItemDetail {
+                id: row.get(0)?,
+                space_id: row.get(1)?,
+                sort_order: row.get(2)?,
+                edition_id: row.get(3)?,
+                note: row.get(4)?,
+                verses: vec![],
+                tags: vec![],
+                item_kind: row.get(5)?,
+                lexical_strong: row.get(6)?,
+                lexical_lemma: row.get(7)?,
+                lexical_language: row.get(8)?,
+                lexical_label: row.get(9)?,
+                title: row.get(10)?,
+                body_markdown: row.get(11)?,
+                updated_at: row.get(12)?,
+                note_refs: vec![],
+            })
+        },
+    )?;
+    detail.tags = load_item_tags(workspace, &detail.id)?;
+    if detail.item_kind == "note" {
+        detail.note_refs = load_note_refs(workspace, &detail.id)?;
+    }
     Ok(detail)
 }
 
@@ -425,6 +643,10 @@ pub fn add_space_lexical_item(
         lexical_lemma: lemma.map(str::to_string),
         lexical_language: language.map(str::to_string),
         lexical_label: label.map(str::to_string),
+        title: None,
+        body_markdown: None,
+        updated_at: Some(now),
+        note_refs: vec![],
     })
 }
 
@@ -446,7 +668,8 @@ pub fn remove_space_item(
     item_id: &str,
 ) -> AppResult<SpaceItemDetail> {
     let detail = workspace.query_row(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
+        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
+                lexical_language, lexical_label, title, body_markdown, updated_at
          FROM space_items WHERE id = ?1",
         params![item_id],
         |row| {
@@ -463,11 +686,19 @@ pub fn remove_space_item(
                 lexical_lemma: row.get(7)?,
                 lexical_language: row.get(8)?,
                 lexical_label: row.get(9)?,
+                title: row.get(10)?,
+                body_markdown: row.get(11)?,
+                updated_at: row.get(12)?,
+                note_refs: vec![],
             })
         },
     )?;
     let mut full = detail;
-    full.verses = load_item_verses(scripture, workspace, &full.id)?;
+    if full.item_kind != "note" {
+        full.verses = load_item_verses(scripture, workspace, &full.id)?;
+    } else {
+        full.note_refs = load_note_refs(workspace, &full.id)?;
+    }
     full.tags = load_item_tags(workspace, &full.id)?;
     workspace.execute("DELETE FROM space_items WHERE id = ?1", params![item_id])?;
     Ok(full)
@@ -494,6 +725,8 @@ pub fn restore_space_item(
             "lexical:{}",
             item.lexical_strong.clone().unwrap_or_default()
         )
+    } else if item.item_kind == "note" {
+        format!("note:{}", item.id)
     } else {
         capture_key(&refs)
     };
@@ -501,8 +734,9 @@ pub fn restore_space_item(
     tx.execute(
         "INSERT INTO space_items (
             id, space_id, sort_order, edition_id, note, created_at, capture_key,
-            item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label,
+            title, body_markdown, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             item.id,
             item.space_id,
@@ -515,9 +749,32 @@ pub fn restore_space_item(
             item.lexical_strong,
             item.lexical_lemma,
             item.lexical_language,
-            item.lexical_label
+            item.lexical_label,
+            item.title,
+            item.body_markdown,
+            item.updated_at.as_deref().unwrap_or(&now)
         ],
     )?;
+    if item.item_kind == "note" {
+        for (idx, r) in item.note_refs.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO space_note_refs (
+                    note_item_id, ref_kind, edition_id, osis_id, chapter, verse, strong_id, linked_item_id, sort_order
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    item.id,
+                    r.ref_kind,
+                    r.edition_id,
+                    r.osis_id,
+                    r.chapter,
+                    r.verse,
+                    r.strong_id,
+                    r.linked_item_id,
+                    idx as i32
+                ],
+            )?;
+        }
+    }
     for (idx, v) in item.verses.iter().enumerate() {
         tx.execute(
             "INSERT INTO space_item_verses (space_item_id, sort_order, edition_id, osis_id, chapter, verse)

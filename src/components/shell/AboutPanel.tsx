@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import type { AppInitStatus, LibraryDiagnostics } from "../../types";
 import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { LibraryAnnotationsPanel } from "./LibraryAnnotationsPanel";
+import { WorkspaceBackupPanel } from "./WorkspaceBackupPanel";
 import { Button } from "../ui";
 
 export function AboutPanel({
@@ -153,6 +154,7 @@ export function AboutPanel({
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
+      <WorkspaceBackupPanel />
       <LibraryAnnotationsPanel
         isDemoFixture={init.is_demo_fixture}
         annotationOp={annotationOp}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { setVerseDragData } from "../lib/drag";
+import { writeDndPayload } from "../lib/dndPayload";
+import type { SpaceSearchHit, VerseRef } from "../types";
 import {
   formatRefList,
   refsFromSelection,
@@ -89,6 +90,17 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   );
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   const [dragOverSpaceId, setDragOverSpaceId] = useState<string | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [spaceItemFilter, setSpaceItemFilter] = useState<"all" | "passage" | "lexical" | "note">("all");
+  const [spaceSearchQuery, setSpaceSearchQuery] = useState("");
+  const [spaceSearchHits, setSpaceSearchHits] = useState<SpaceSearchHit[]>([]);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [spaceBreadcrumb, setSpaceBreadcrumb] = useState<SpaceSummary[]>([]);
+  const [spaceContextMenu, setSpaceContextMenu] = useState<{
+    space: SpaceSummary;
+    x: number;
+    y: number;
+  } | null>(null);
   const [inspector, setInspector] = useState<InspectorTarget>({ type: "none" });
   const [toast, setToast] = useState<ToastState>(null);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
@@ -294,17 +306,13 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setInspector((p) => (p.type === "selection" ? { type: "none" } : p));
   };
 
-  const payloadFromSelection = () =>
-    JSON.stringify(
-      refsFromSelection(selection).map((r) => {
-        const parsed = r;
-        return parsed;
-      }),
-    );
-
   const startDragSelection = (e: React.DragEvent) => {
     if (selectedRefs.length === 0) return;
-    setVerseDragData(e.dataTransfer, payloadFromSelection(), selectedRefs.length);
+    writeDndPayload(
+      e.dataTransfer,
+      { kind: "verses", refs: selectedRefs },
+      `${selectedRefs.length} verse${selectedRefs.length === 1 ? "" : "s"} selected`,
+    );
   };
 
   const addSelectionToSpace = async (spaceId: string) => {
@@ -578,10 +586,100 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setToast({ kind: "message", text: "Copied selection.", tone: "success" });
   };
 
-  const selectSpace = (spaceId: string) => {
+  const selectSpace = async (spaceId: string) => {
     setActiveSpaceId(spaceId);
     setCenterView("space");
     setInspector({ type: "space", spaceId });
+    setEditingNoteId(null);
+    setSelectedItemIds([]);
+    setSpaceBreadcrumb(await api.spacesBreadcrumb(spaceId));
+  };
+
+  const setSpaceExpanded = async (spaceId: string, expanded: boolean) => {
+    await api.spacesSetExpanded(spaceId, expanded);
+    setSpaces(await api.spacesList());
+  };
+
+  const openSpaceContextMenu = (space: SpaceSummary, x: number, y: number) => {
+    setSpaceContextMenu({ space, x, y });
+  };
+
+  const moveSpaceNode = async (spaceId: string, newParentId: string) => {
+    try {
+      await api.spacesMove(spaceId, newParentId);
+      setSpaces(await api.spacesList());
+      setToast({ kind: "message", text: "Space moved.", tone: "success" });
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const onDropVersesPayload = async (spaceId: string, verses: VerseRef[]) => {
+    try {
+      await api.spacesAddItem(spaceId, verses);
+      setToast({ kind: "message", text: "Dropped into Space.", tone: "success" });
+      setDragOverSpaceId(null);
+      setSpaces(await api.spacesList());
+      setActiveSpaceId(spaceId);
+      await refreshSpaces();
+    } catch (e) {
+      const msg = String(e);
+      setToast({
+        kind: "message",
+        text: msg.toLowerCase().includes("already") ? "Duplicate capture." : msg,
+        tone: "error",
+      });
+    }
+  };
+
+  const moveItemsToSpace = async (destSpaceId: string, itemIds: string[], mode: "move" | "copy") => {
+    try {
+      await api.spacesItemsMove(itemIds, destSpaceId, mode);
+      setToast({
+        kind: "message",
+        text: mode === "copy" ? "Copied to Space." : "Moved to Space.",
+        tone: "success",
+      });
+      setSpaces(await api.spacesList());
+      if (activeSpaceId) await refreshSpaces();
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const runSpaceSearch = async (query: string, includeDescendants = true) => {
+    setSpaceSearchQuery(query);
+    if (!activeSpaceId || !query.trim()) {
+      setSpaceSearchHits([]);
+      return;
+    }
+    setSpaceSearchHits(await api.spacesSearch(activeSpaceId, query, includeDescendants));
+  };
+
+  const createChildSpace = async (parentId: string, name: string) => {
+    const sp = await api.spacesCreateChild(parentId, name);
+    setSpaces(await api.spacesList());
+    await selectSpace(sp.id);
+  };
+
+  const createNote = async (title: string) => {
+    if (!activeSpaceId) return;
+    const note = await api.spacesNoteCreate(activeSpaceId, title);
+    await refreshSpaces();
+    setEditingNoteId(note.id);
+    setInspector({ type: "item", item: note });
+  };
+
+  const saveNote = async (itemId: string, title: string, bodyMarkdown: string) => {
+    const updated = await api.spacesNoteUpdate(itemId, { title, bodyMarkdown });
+    setSpaceItems((items) => items.map((i) => (i.id === itemId ? updated : i)));
+    setInspector({ type: "item", item: updated });
+  };
+
+  const reorderSpaceItems = async (orderedIds: string[]) => {
+    if (!activeSpaceId) return;
+    await api.spacesItemsReorder(activeSpaceId, orderedIds);
+    await refreshSpaces();
   };
 
   const deleteSpace = async (spaceId: string) => {
@@ -700,6 +798,27 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     createSpace,
     removeItem,
     onDropSpace,
+    onDropVersesPayload,
+    moveItemsToSpace,
+    moveSpaceNode,
+    setSpaceExpanded,
+    openSpaceContextMenu,
+    spaceContextMenu,
+    setSpaceContextMenu,
+    selectedItemIds,
+    setSelectedItemIds,
+    spaceItemFilter,
+    setSpaceItemFilter,
+    spaceSearchQuery,
+    spaceSearchHits,
+    runSpaceSearch,
+    editingNoteId,
+    setEditingNoteId,
+    createChildSpace,
+    createNote,
+    saveNote,
+    reorderSpaceItems,
+    spaceBreadcrumb,
     loadChapter,
     changeBook,
     changeChapter,

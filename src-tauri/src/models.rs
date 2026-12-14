@@ -54,8 +54,35 @@ pub struct SpaceSummary {
     pub id: String,
     pub name: String,
     pub note: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub sort_order: i32,
+    #[serde(default = "default_true")]
+    pub is_expanded: bool,
     pub item_count: u32,
+    #[serde(default)]
+    pub child_count: u32,
     pub updated_at: String,
+    #[serde(default)]
+    pub created_at: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpaceDeletePlan {
+    pub space_id: String,
+    pub child_count: u64,
+    pub item_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +112,25 @@ pub struct SpaceItemDetail {
     pub lexical_lemma: Option<String>,
     pub lexical_language: Option<String>,
     pub lexical_label: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub body_markdown: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub note_refs: Vec<SpaceNoteRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpaceNoteRef {
+    pub ref_kind: String,
+    pub edition_id: Option<String>,
+    pub osis_id: Option<String>,
+    pub chapter: Option<u32>,
+    pub verse: Option<u32>,
+    pub strong_id: Option<String>,
+    pub linked_item_id: Option<String>,
 }
 
 fn default_item_kind() -> String {
@@ -214,6 +260,17 @@ pub struct ChapterMeta {
 pub struct UndoPayload {
     pub space_id: String,
     pub removed_item: SpaceItemDetail,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpaceSearchHit {
+    pub space_id: String,
+    pub space_name: String,
+    pub item_id: Option<String>,
+    pub item_kind: String,
+    pub title: String,
+    pub snippet: String,
+    pub score: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

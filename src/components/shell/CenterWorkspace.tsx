@@ -12,6 +12,7 @@ import { Button, Input, Select } from "../ui";
 import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { AboutPanel } from "./AboutPanel";
 import { LexiconWorkspace } from "./LexiconWorkspace";
+import { SpaceWorkspace } from "../spaces/SpaceWorkspace";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -170,9 +171,7 @@ export function CenterWorkspace({
           />
         )}
 
-        {!app.loading && app.centerView === "space" && (
-          <SpaceCapturesView app={app} />
-        )}
+        {!app.loading && app.centerView === "space" && <SpaceWorkspace app={app} />}
 
         {!app.loading && app.centerView === "tags" && (
           <div style={{ padding: 24 }}>
@@ -424,87 +423,5 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
         onDragStart={app.startDragSelection}
       />
     </>
-  );
-}
-
-function SpaceCapturesView({ app }: { app: App }) {
-  const space = app.spaces.find((s) => s.id === app.activeSpaceId);
-  if (!space) {
-    return (
-      <div className="vf-empty">
-        <p className="vf-empty__title">Select a Space</p>
-        <p>Choose a Space in the sidebar to review captured passages.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="capture-list">
-      <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>{space.name}</h2>
-      <p style={{ margin: "0 0 16px", color: "var(--color-text-secondary)" }}>
-        {space.item_count} capture{space.item_count === 1 ? "" : "s"}
-      </p>
-      {app.spaceItems.length === 0 ? (
-        <div className="vf-empty">
-          <p className="vf-empty__title">No passages yet</p>
-          <p>Drag verses from search or scripture onto “{space.name}” in the sidebar, or use Add to Space.</p>
-        </div>
-      ) : (
-        app.spaceItems.map((item) => (
-          <article key={item.id} className="capture-card">
-            {item.item_kind === "lexical" && (
-              <hgroup className="capture-card__block">
-                <header className="capture-card__ref">
-                  <h3>{item.lexical_label ?? item.lexical_lemma ?? item.lexical_strong}</h3>
-                  <span className="capture-card__edition">Lexicon</span>
-                </header>
-                <p className="capture-card__text vf-mono">{item.lexical_strong}</p>
-              </hgroup>
-            )}
-            {item.item_kind !== "lexical" &&
-            item.verses.map((v) => (
-              <hgroup
-                key={verseKey(v)}
-                className={`capture-card__block ${v.text_unresolved ? "capture-card__block--unresolved" : ""}`}
-              >
-                <header className="capture-card__ref">
-                  <h3>
-                    {v.book_name} {v.chapter}:{v.verse}
-                  </h3>
-                  <span className="capture-card__edition">
-                    {v.edition_id === "LSG1910" ? "LSG 1910" : "BSB"}
-                  </span>
-                </header>
-                <p className="capture-card__text scripture-block">{v.display_text}</p>
-              </hgroup>
-            ))}
-            {item.note && <p className="capture-card__note">{item.note}</p>}
-            {item.tags.length > 0 && (
-              <div className="capture-card__tags">
-                {item.tags.map((t) => (
-                  <span key={t} className="vf-chip">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="capture-card__actions">
-              <Button variant="ghost" size="sm" onClick={() => void app.openCaptureInReader(item)}>
-                Open in reader
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => app.setInspector({ type: "item", item })}
-              >
-                Inspector
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => void app.removeItem(item.id)}>
-                Remove
-              </Button>
-            </div>
-          </article>
-        ))
-      )}
-    </div>
   );
 }

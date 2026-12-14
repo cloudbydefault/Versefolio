@@ -2,7 +2,10 @@ use crate::corpus::activate::{prepare_scripture_database, resolve_bundled_corpus
 use crate::corpus::manifest::read_corpus_manifest;
 use crate::db::{open_connection, open_readonly_connection};
 use crate::db::scripture::{corpus_label, fts5_available, is_demo_fixture, migrate_scripture};
-use crate::db::workspace::{get_setting, migrate_workspace, set_setting};
+use crate::db::workspace::{
+    backup_workspace_db, get_setting, migrate_workspace, read_workspace_schema_version,
+    set_setting, WORKSPACE_SCHEMA_VERSION,
+};
 use crate::diagnostics_cache::DiagnosticsCache;
 use crate::error::AppResult;
 use crate::models::AppInitStatus;
@@ -55,6 +58,13 @@ impl AppState {
         migrate_scripture(&scripture)?;
         let fts = fts5_available(&scripture)?;
 
+        if workspace_path.is_file() {
+            let pre = open_connection(&workspace_path)?;
+            if read_workspace_schema_version(&pre) < WORKSPACE_SCHEMA_VERSION {
+                drop(pre);
+                backup_workspace_db(&workspace_path)?;
+            }
+        }
         let workspace = open_connection(&workspace_path)?;
         migrate_workspace(&workspace)?;
         if get_setting(&workspace, "default_edition_id")?.is_none() {
@@ -78,6 +88,14 @@ impl AppState {
     }
 
     /// After worker-thread annotation DB mutations, refresh the UI connection and caches.
+    pub fn reload_workspace_connection(&self) -> AppResult<()> {
+        self.diagnostics_cache.invalidate();
+        let mut guard = self.workspace.lock().map_err(|e| crate::error::AppError::msg(e.to_string()))?;
+        *guard = open_connection(&self.workspace_path)?;
+        migrate_workspace(&guard)?;
+        Ok(())
+    }
+
     pub fn after_annotation_mutation(&self) -> Result<(), String> {
         self.diagnostics_cache.invalidate();
         let conn = self.scripture.lock().map_err(|e| e.to_string())?;

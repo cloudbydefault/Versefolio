@@ -5,6 +5,11 @@ pub mod translation_annotations;
 pub mod translation_annotations_job;
 pub mod versification;
 pub mod workspace;
+pub mod workspace_backup;
+pub mod workspace_hierarchy;
+pub mod workspace_items_ext;
+pub mod workspace_notes;
+pub mod workspace_search;
 
 use rusqlite::{backup::Backup, Connection, OpenFlags};
 use std::path::Path;
