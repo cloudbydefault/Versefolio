@@ -5,95 +5,152 @@
 **Version:** `0.2.2-beta.1`  
 **Manual GUI acceptance:** not performed
 
+## Corpus recovery & SQLite locking (2025-12-14)
+
+### Root cause
+
+1. **`SQLITE_BUSY` (extended code 5)** — concurrent connections on the same database (Versefolio runtime, overlapping `repair_corpus_post` / `run_greek_overlay` jobs, or `BEGIN IMMEDIATE` held on a peer connection). TVTMS `DELETE` / overlay failed after the 120s busy timeout.
+2. **Internal overlay failure** — (a) Needleman–Wunsch **backtrace** could loop without advancing indices; (b) a prepared `UPDATE` stayed active while issuing read statements on the same connection (SQLite single-active-statement rule); long CPU, open transaction, journal on disk, panic exit **134**.
+
+### Resolution
+
+- Staging-only repair pipeline (`corpus/repair.rs`, `repair_corpus_post` with backup + gates + optional `--activate`).
+- TVTMS: `BEGIN IMMEDIATE` transaction wrapping delete+insert; zip-based range expansion (~**5,029** rows, not ~140k Cartesian legacy).
+- Greek overlay: separate read/compute and write phases; batched commits; aligner backtrace safeguard.
+- Integration tests: `corpus_repair_integration`, `greek_overlay_statement`.
+
+**Activated bundle:** `src-tauri/resources/scripture.sqlite`  
+**Validated backup:** `src-tauri/resources/scripture.sqlite.pre-repair` (pre-activation snapshot)
+
+| Check | Result |
+|-------|--------|
+| `PRAGMA integrity_check` | ok |
+| `PRAGMA foreign_key_check` | no violations |
+| `import_manifest` parser | `0.1.2-usfm-2` |
+| `fixture_sha256` prefix | `942147dbdce69ac9` |
+| `scripture_schema_version` | 6 |
+
+### Post-recovery corpus counts
+
+| Metric | Value |
+|--------|------:|
+| SBLGNT tokens | 137,741 |
+| With Strong (`strong_extended`) | 134,960 (**97.98%**) |
+| Alignment exact | 84,380 |
+| Alignment normalized | 50,580 |
+| Alignment ambiguous | 0 (none annotated) |
+| Unmatched (empty status) | 2,781 |
+| `versification_mappings` | 5,029 (5,009 unique relationships; **20** duplicate rows in source/expansion) |
+| G0025 / G0026 / G3056 (SBLGNT) | 141 / 116 / 328 |
+| TAHOT verse labels | 23,270 |
+| TAHOT tokens | 304,142 |
+
+**Runtime upgrade:** `corpus_full_upgrade` test verifies fingerprint-driven full-to-full replacement without touching workspace study data.
+
 ## 1. Hebrew reconciliation (complete)
 
 **Root cause (120 verse / 476 token gap):** Psalm superscription labels like `0(3.1)` use verse number **0**. Importer treated `verse_sort_key == 0` as invalid.
 
-**Fix:** `verse_sort_key` → `Option<u32>`; **0 is valid**; only reject labels with no leading digits.
+**Fix:** `verse_sort_key` → `Option<u32>`; **0 is valid**.
 
-| | Source L-family | Imported TAHOT |
-|--|----------------:|---------------:|
-| Verse labels | **23,270** | **23,270** |
-| Tokens | **304,142** | **304,142** |
-| Missing eligible rows | **0** | |
+Artifacts: `docs/TAHOT_RECONCILIATION.json`, `docs/HEBREW_CORPUS_AUDIT.md`.
 
-Artifacts: `docs/TAHOT_RECONCILIATION.json`, regenerated `docs/HEBREW_CORPUS_AUDIT.md`.
+## 2. Greek alignment (sequence-aware)
 
-## 2. Greek alignment (algorithm upgrade)
+- **Banded Needleman–Wunsch** (`import/greek_align.rs`); no unsafe positional-only matching.
+- Strong applied only for `exact` / `normalized`; **ambiguous** tokens remain without Strong (`alignment_status='ambiguous' AND strong_extended!=''` → **0**).
+- Provenance: `alignment_status`, `alignment_source_key` (STEP-GNT-SBL `token_key`).
+- Spot checks: John 1:1, 3:16; Romans 8; Revelation 22 — `audit_greek_align` on activated DB.
 
-- Replaced halt-on-ambiguous greedy aligner with **banded Needleman–Wunsch**.
-- **Ambiguous ties** → `AlignKind::Ambiguous` (no Strong propagation).
-- Regression: `tests/greek_overlay_integration.rs`, expanded `greek_align` unit tests.
+Regressions: `tests/greek_overlay_integration.rs`, `tests/greek_overlay_statement.rs`.
 
-**Coverage note:** If `build:corpus` is interrupted during TVTMS import, Greek overlay may not run. Post-build repair:
+## 3. Versification (TVTMS)
+
+- Parser: `Book.Ch:Vs`, ranges, `!a`, jsword `"Book…=Book…"` bridges, two-column bridges.
+- Range rows **zip** when equal length; no Cartesian explosion.
+- Kinds: `one_to_one`, `one_to_many`, `many_to_one`, `bridge`.
+- Verified samples: Malachi 4↔3 numbering, Joel, Psalms parallel load via `get_ol_chapter_for_translation`.
+
+**Repair (staging only):**
 
 ```bash
-cargo run --release --bin repair_corpus_post -- src-tauri/resources/scripture.sqlite
-# or overlay only:
-cargo run --release --bin run_greek_overlay -- src-tauri/resources/scripture.sqlite
+cargo run --release --bin repair_corpus_post --manifest-path src-tauri/Cargo.toml -- \
+  /path/to/scripture-staging.sqlite
+cargo run --release --bin repair_corpus_post --manifest-path src-tauri/Cargo.toml -- \
+  --activate /path/to/scripture-staging.sqlite
 ```
 
-**0.2.1 baseline:** ~85.6% annotated (117,932 / 137,741). Re-measure after overlay on your machine via `audit_greek_align`.
+Close other processes holding the DB before repair. Do not run repair on the main bundle while the app has the file open.
 
-## 3. Versification
+## 4. Strong identifier normalization
 
-- Parser handles `Book.Ch:Vs`, `Book.Ch.Vs`, ranges, `!a` suffixes, `=` bridge lines.
-- Range rows **zip** 1:1 when equal length; avoid Cartesian explosion (0.2.2 fix).
-- Mapping kinds: `one_to_one`, `one_to_many`, `many_to_one`, `bridge`, `range_endpoints_only`.
-- Lookup prefers `one_to_one` over derived range rows.
+`classify_strong_id` uppercases `g`/`h`, pads classical forms (`G25` → `G0025`), preserves extended suffixes.
 
-Re-import with `repair_corpus_post` after fixing versification (close app if DB locked).
+Used consistently in:
 
-## 4. LSG Strong's licensing & import
+- `search_strong_occurrences` (Search / inspector hits)
+- `lexicon_lookup` / `lexicon_occurrences` (Lexicon + occurrence rollups)
 
-**Findings:** LSG USFM under `data/sources/usfm/fraLSG_usfm/` contains `\w …|strong="H####"\w*` markup (see Joel 1). **Redistribution of French word-level Strong mappings remains unverified** — not bundled in release `scripture.sqlite`.
+**Regression:** `tests/strong_identifier_integration.rs` (G25/G0025/g25 equivalence, G26, G3056, H1254, H7225) via the same Rust functions as Tauri commands — not ad-hoc SQL.
 
-**Implemented:**
-- Schema v6 `translation_word_annotations` (separate from `verses.display_text`).
-- JSONL import via Tauri `import_translation_annotations_jsonl` (user-initiated).
-- Corpus build still writes `data/generated/lsg_strong_markup.jsonl` for local use only.
+Prefix false positives (e.g. `G25` → `G250…`) avoided by exact classical/extended match unless the query carries an explicit extended suffix.
 
-Updated: `docs/LSG_STRONGS_ANNOTATIONS.md`.
+## 5. LSG translated Strong's (implementation vs distribution)
 
-## 5. Translated Strong's reading mode
+**Implemented in code:**
 
-- Reading mode **Strong's** (LSG1910 only after local annotation import).
-- Clickable annotated words → lexicon inspector (`alignment_status=translation_annotation`).
-- Toggle Strong number visibility; partial-coverage disclaimer in UI.
-- BSB: mode disabled (no fabricated English alignments).
+- Schema v6 `translation_word_annotations`
+- Tauri `import_translation_annotations_jsonl` (user-initiated)
+- Reading mode **Strong's** for LSG1910 after local JSONL import
+- Clickable annotated French words → lexicon inspector
 
-## 6. Lexical UX
+**Distribution blocker:** redistribution of French word-level Strong markup from LSG USFM is **not verified**. Default bundled `scripture.sqlite` **excludes** these annotations. See `docs/LSG_STRONGS_ANNOTATIONS.md`.
 
-- Strong occurrence search: classical **and** extended matching without `G25` → `G250…` prefix false positives.
-- Leading-zero normalization via `classify_strong_id`.
+**Not fabricated:** BSB has no English Strong reading mode.
 
-## 7. Tests & benchmarks
+## 6. Tests (2025-12-14 final)
 
 | Suite | Result |
 |-------|--------|
-| `cargo test` | pass (incl. `greek_overlay_integration`, `translation_annotations_import`) |
+| `cargo test` | pass (incl. `strong_identifier_integration`, `corpus_repair_integration`, `greek_overlay_*`, `corpus_full_upgrade`, `translation_annotations_import`) |
 | `npm test` | 7/7 pass |
 | `npm run build` | pass |
+| `audit_corpus` | pass on activated DB |
+| `audit_greek_align` | pass on activated DB |
 
-`bench_search` extended: strong_occurrence, lexicon_lookup/search, ol_chapter_tahot, parallel_ol_mapped.
+## 7. Benchmarks (aarch64, activated `scripture.sqlite`, 2025-12-14)
 
-Sample aarch64 timings (full corpus): exact ~53ms p50, strong_occurrence ~28ms p50, parallel_ol_mapped ~1.3ms p50.
+| Bench | p50 | p95 |
+|-------|-----|-----|
+| exact search | 56.5 ms | 62.4 ms |
+| strong_occurrence G3056 | 3.2 ms | 5.3 ms |
+| strong_occurrence G25 | 9.9 ms | 11.7 ms |
+| lexicon_lookup H7225H | ~0 ms | ~0 ms |
+| lexicon_search | 10.0 ms | 32.1 ms |
+| ol_chapter_tahot | 0.7 ms | 0.8 ms |
+| ol_chapter_sblgnt | 1.4 ms | 1.5 ms |
+| parallel_ol_mapped (Ps 51) | 1.1 ms | 1.7 ms |
 
-## 8. Remaining limitations
+Run: `cargo run --release --bin bench_search --manifest-path src-tauri/Cargo.toml -- src-tauri/resources/scripture.sqlite`
 
-- LSG Strong mode requires **optional JSONL import**; not a verified public release artifact.
-- Full NT Greek overlay is CPU-heavy (~minutes); ensure corpus post-steps complete.
-- TVTMS: not a full jsword expression engine; unmapped refs return `verified: false`.
-- Strongs verse UI lists annotated tokens only in Strong's mode (not full verse prose reconstruction).
+## 8. Application build
 
-## Post-delivery commands
+| Artifact | Path |
+|----------|------|
+| Frontend bundle | `dist/` |
+| Tauri app (release) | `src-tauri/target/release/bundle/macos/Versefolio.app` (when `npm run tauri build` succeeds) |
 
-```bash
-npm run build:corpus
-cargo run --release --bin repair_corpus_post -- src-tauri/resources/scripture.sqlite
-cargo run --release --bin audit_corpus -- src-tauri/resources/scripture.sqlite
-cargo run --release --bin audit_greek_align -- src-tauri/resources/scripture.sqlite
-# Optional LSG annotations (local):
-cargo run --release --bin import … # via app command import_translation_annotations_jsonl
-npm run tauri build
-```
+DMG packaging may fail in some CI/sandbox environments (`hdiutil`); the `.app` target is the engineering gate.
+
+**Installed corpus:** On first launch / upgrade, `prepare_scripture_database` compares `import_manifest.fixture_sha256` and parser version between the app data dir and bundled `resources/scripture.sqlite`; mismatch triggers backup + atomic replace (workspace preserved).
+
+## 9. Remaining limitations
+
+- LSG Strong mode requires optional JSONL import; not a verified public release artifact.
+- TVTMS: not a full jsword expression engine; **20** duplicate mapping rows remain; unmapped refs return `verified: false`.
+- Strongs reading mode lists annotated tokens, not full verse prose reconstruction.
+- Discard obsolete scratch files under `src-tauri/resources/` only when no process holds them (`lsof`); keep `scripture.sqlite` + `.pre-repair`.
+
+## Git status at delivery
+
+Engineering changes on `feature/full-corpus-search`: repair pipeline, locking fixes, Strong normalization, tests, docs. `*.sqlite` gitignored (local bundle not in git). Tag **`v0.2.2-beta.1`** at delivery commit. **Not pushed.**

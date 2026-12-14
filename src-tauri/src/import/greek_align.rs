@@ -196,6 +196,25 @@ pub fn align_verse_sequences(sbl_surfaces: &[String], step_surfaces: &[String]) 
             stats.ambiguous += 1;
             i -= 1;
             j -= 1;
+        } else {
+            // Defensive: bitmask/backtrack mismatch must still advance (avoids infinite loop).
+            if up_ok || i >= j {
+                pairs_rev.push(AlignPair {
+                    sbl_index: Some(i - 1),
+                    step_index: None,
+                    kind: AlignKind::Unmatched,
+                });
+                stats.sbl_unmatched += 1;
+                i -= 1;
+            } else {
+                pairs_rev.push(AlignPair {
+                    sbl_index: None,
+                    step_index: Some(j - 1),
+                    kind: AlignKind::Unmatched,
+                });
+                stats.step_unmatched += 1;
+                j -= 1;
+            }
         }
     }
 

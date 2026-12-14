@@ -296,9 +296,12 @@ struct StepLexToken {
     token_key: String,
 }
 
+const OVERLAY_VERSE_BATCH: usize = 200;
+
 /// Sequence-aware overlay of STEP-GNT-SBL lexical fields onto SBLGNT display tokens.
 pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
-    conn.execute(
+    conn.execute("BEGIN IMMEDIATE", [])?;
+    let clear = conn.execute(
         "UPDATE ol_tokens SET
             transliteration = '',
             gloss_en = '',
@@ -309,7 +312,17 @@ pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
             alignment_source_key = ''
          WHERE edition_id = ?1",
         params![SBLGNT_EDITION],
-    )?;
+    );
+    match clear {
+        Ok(_) => {
+            conn.execute("COMMIT", [])?;
+        }
+        Err(e) => {
+            let _ = conn.execute("ROLLBACK", []);
+            return Err(e.into());
+        }
+    }
+
     let mut verses: Vec<(String, u32, u32)> = Vec::new();
     {
         let mut stmt = conn.prepare(
@@ -325,56 +338,86 @@ pub fn overlay_sblgnt_lexical_from_step(conn: &Connection) -> AppResult<u64> {
     }
 
     let mut updated = 0u64;
-    let tx = conn.unchecked_transaction()?;
-    {
-        let mut upd = tx.prepare(
-            "UPDATE ol_tokens SET transliteration=?1, gloss_en=?2, strong_classical=?3,
-             strong_extended=?4, morphology=?5, alignment_status=?6, alignment_source_key=?7
-             WHERE token_key=?8",
-        )?;
-        for (osis, chapter, verse) in verses {
-            let sbl = load_verse_tokens(&tx, SBLGNT_EDITION, &osis, chapter, verse)?;
-            let step = load_step_lex(&tx, &osis, chapter, verse)?;
-            if sbl.is_empty() {
+    for batch in verses.chunks(OVERLAY_VERSE_BATCH) {
+        let tx = conn.unchecked_transaction()?;
+        updated += overlay_verse_batch(&tx, batch)?;
+        tx.commit()?;
+    }
+    update_occurrence_counts(conn, SBLGNT_EDITION)?;
+    Ok(updated)
+}
+
+struct OverlayRow {
+    token_key: String,
+    transliteration: String,
+    gloss: String,
+    classical: String,
+    extended: String,
+    morph: String,
+    status: &'static str,
+    alignment_source_key: String,
+}
+
+fn overlay_verse_batch(
+    conn: &Connection,
+    batch: &[(String, u32, u32)],
+) -> AppResult<u64> {
+    let mut pending: Vec<OverlayRow> = Vec::new();
+    for (osis, chapter, verse) in batch {
+        let sbl = load_verse_tokens(conn, SBLGNT_EDITION, osis, *chapter, *verse)?;
+        let step = load_step_lex(conn, osis, *chapter, *verse)?;
+        if sbl.is_empty() {
+            continue;
+        }
+        let s_surfaces: Vec<String> = sbl.iter().map(|t| t.surface.clone()).collect();
+        let t_surfaces: Vec<String> = step.iter().map(|t| t.surface.clone()).collect();
+        let (pairs, _) = align_verse_sequences(&s_surfaces, &t_surfaces);
+        for pair in pairs {
+            let (Some(si), Some(ti), kind) = (pair.sbl_index, pair.step_index, pair.kind) else {
+                continue;
+            };
+            if !matches!(kind, AlignKind::Exact | AlignKind::Normalized) {
                 continue;
             }
-            let s_surfaces: Vec<String> = sbl.iter().map(|t| t.surface.clone()).collect();
-            let t_surfaces: Vec<String> = step.iter().map(|t| t.surface.clone()).collect();
-            let (pairs, _) = align_verse_sequences(&s_surfaces, &t_surfaces);
-            for pair in pairs {
-                let (Some(si), Some(ti), kind) = (
-                    pair.sbl_index,
-                    pair.step_index,
-                    pair.kind,
-                ) else {
-                    continue;
-                };
-                if !matches!(kind, AlignKind::Exact | AlignKind::Normalized) {
-                    continue;
-                }
-                let s = &sbl[si];
-                let t = &step[ti];
-                let status = match kind {
-                    AlignKind::Exact => "exact",
-                    AlignKind::Normalized => "normalized",
-                    _ => "",
-                };
-                upd.execute(params![
-                    t.transliteration,
-                    t.gloss,
-                    t.classical,
-                    t.extended,
-                    t.morph,
-                    status,
-                    t.token_key,
-                    s.token_key
-                ])?;
-                updated += 1;
-            }
+            let s = &sbl[si];
+            let t = &step[ti];
+            let status = match kind {
+                AlignKind::Exact => "exact",
+                AlignKind::Normalized => "normalized",
+                _ => "",
+            };
+            pending.push(OverlayRow {
+                token_key: s.token_key.clone(),
+                transliteration: t.transliteration.clone(),
+                gloss: t.gloss.clone(),
+                classical: t.classical.clone(),
+                extended: t.extended.clone(),
+                morph: t.morph.clone(),
+                status,
+                alignment_source_key: t.token_key.clone(),
+            });
         }
     }
-    tx.commit()?;
-    update_occurrence_counts(conn, SBLGNT_EDITION)?;
+
+    let mut updated = 0u64;
+    let mut upd = conn.prepare(
+        "UPDATE ol_tokens SET transliteration=?1, gloss_en=?2, strong_classical=?3,
+         strong_extended=?4, morphology=?5, alignment_status=?6, alignment_source_key=?7
+         WHERE token_key=?8",
+    )?;
+    for row in pending {
+        upd.execute(params![
+            row.transliteration,
+            row.gloss,
+            row.classical,
+            row.extended,
+            row.morph,
+            row.status,
+            row.alignment_source_key,
+            row.token_key
+        ])?;
+        updated += 1;
+    }
     Ok(updated)
 }
 

@@ -146,7 +146,7 @@ pub fn upgrade_to_bundle(
     })
 }
 
-fn atomic_replace_staging(dest: &Path, staging: &Path) -> AppResult<()> {
+pub fn atomic_replace_staging(dest: &Path, staging: &Path) -> AppResult<()> {
     let tmp = dest.with_extension("sqlite.replacing");
     if tmp.exists() {
         fs::remove_file(&tmp)?;

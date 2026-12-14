@@ -6,15 +6,32 @@ use crate::search::normalize::normalize_latin;
 use rusqlite::{params, Connection};
 
 pub fn lexicon_lookup(conn: &Connection, strong: &str) -> AppResult<Option<LexiconEntry>> {
-    let key = strong.trim();
     let mut stmt = conn.prepare(
         "SELECT strong_extended, strong_classical, language, lemma, transliteration, pos,
                 gloss_brief, definition, source_dataset
          FROM lexicon_senses WHERE strong_extended = ?1 OR strong_classical = ?1 LIMIT 1",
     )?;
-    let mut rows = stmt.query(params![key])?;
-    if let Some(row) = rows.next()? {
-        return Ok(Some(map_lexicon(row)?));
+    let mut candidates: Vec<String> = Vec::new();
+    if let Some(c) = classify_strong_id(strong) {
+        if !c.extended.is_empty() {
+            candidates.push(c.extended);
+        }
+        if !c.classical.is_empty() {
+            candidates.push(c.classical);
+        }
+    }
+    let trimmed = strong.trim();
+    let upper = trimmed.to_uppercase();
+    for key in [trimmed, upper.as_str()] {
+        if !key.is_empty() && !candidates.iter().any(|c| c == key) {
+            candidates.push(key.to_string());
+        }
+    }
+    for key in candidates {
+        let mut rows = stmt.query(params![key])?;
+        if let Some(row) = rows.next()? {
+            return Ok(Some(map_lexicon(row)?));
+        }
     }
     Ok(None)
 }
@@ -53,19 +70,35 @@ pub fn lexicon_occurrences(
     conn: &Connection,
     strong_extended: &str,
 ) -> AppResult<Vec<LexiconOccurrence>> {
+    let classified = classify_strong_id(strong_extended);
+    let canonical = classified
+        .as_ref()
+        .map(|c| c.extended.clone())
+        .unwrap_or_else(|| strong_extended.trim().to_uppercase());
+    let with_suffix = classified.is_some_and(|c| !c.suffix.is_empty());
+    if with_suffix {
+        let mut stmt = conn.prepare(
+            "SELECT edition_id, word_count, verse_count FROM lexicon_occurrences
+             WHERE strong_extended = ?1 OR strong_extended LIKE ?2",
+        )?;
+        let pattern = format!("{canonical}%");
+        let rows = stmt.query_map(params![canonical, pattern], map_occurrence)?;
+        return Ok(rows.collect::<Result<Vec<_>, _>>()?);
+    }
     let mut stmt = conn.prepare(
         "SELECT edition_id, word_count, verse_count FROM lexicon_occurrences
-         WHERE strong_extended = ?1 OR strong_extended LIKE ?2",
+         WHERE strong_extended = ?1",
     )?;
-    let pattern = format!("{strong_extended}%");
-    let rows = stmt.query_map(params![strong_extended, pattern], |r| {
-        Ok(LexiconOccurrence {
-            edition_id: r.get(0)?,
-            word_count: r.get(1)?,
-            verse_count: r.get(2)?,
-        })
-    })?;
+    let rows = stmt.query_map(params![canonical], map_occurrence)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn map_occurrence(r: &rusqlite::Row<'_>) -> rusqlite::Result<LexiconOccurrence> {
+    Ok(LexiconOccurrence {
+        edition_id: r.get(0)?,
+        word_count: r.get(1)?,
+        verse_count: r.get(2)?,
+    })
 }
 
 /// Load OL tokens aligned to a translation chapter via TVTMS mappings when traditions differ.
@@ -140,24 +173,46 @@ pub fn search_strong_occurrences(
     offset: u32,
     limit: u32,
 ) -> AppResult<Vec<OlToken>> {
-    let key = strong.trim().to_uppercase();
-    let (classical, extended) = if let Some(c) = classify_strong_id(&key) {
-        (c.classical.clone(), c.extended.clone())
-    } else {
-        (key.clone(), key.clone())
-    };
-    let like_suffix = format!("{extended}%");
-    let (sql, ed) = if let Some(e) = edition_id {
+    let classified = classify_strong_id(strong);
+    let (classical, extended) = classified
+        .as_ref()
+        .map(|c| (c.classical.clone(), c.extended.clone()))
+        .unwrap_or_else(|| {
+            let key = strong.trim().to_uppercase();
+            (key.clone(), key)
+        });
+    let with_suffix = classified.is_some_and(|c| !c.suffix.is_empty());
+    let (sql, ed) = if with_suffix {
+        if let Some(e) = edition_id {
+            (
+                "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
+                        transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                        alignment_status, alignment_source_key
+                 FROM ol_tokens
+                 WHERE edition_id = ?1 AND (
+                    strong_extended = ?2 OR strong_classical = ?3 OR strong_extended LIKE ?4)
+                 ORDER BY osis_id, chapter, verse, position LIMIT ?5 OFFSET ?6",
+                Some(e),
+            )
+        } else {
+            (
+                "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
+                        transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
+                        alignment_status, alignment_source_key
+                 FROM ol_tokens
+                 WHERE strong_extended = ?1 OR strong_classical = ?2 OR strong_extended LIKE ?3
+                 ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?4 OFFSET ?5",
+                None,
+            )
+        }
+    } else if let Some(e) = edition_id {
         (
             "SELECT token_key, edition_id, osis_id, chapter, verse, verse_label, position, surface_text,
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
-             WHERE edition_id = ?1 AND (
-                strong_classical = ?2 OR strong_extended = ?3
-                OR strong_classical = ?3 OR strong_extended = ?4
-                OR strong_extended LIKE ?5)
-             ORDER BY osis_id, chapter, verse, position LIMIT ?6 OFFSET ?7",
+             WHERE edition_id = ?1 AND (strong_extended = ?2 OR strong_classical = ?3)
+             ORDER BY osis_id, chapter, verse, position LIMIT ?4 OFFSET ?5",
             Some(e),
         )
     } else {
@@ -166,24 +221,27 @@ pub fn search_strong_occurrences(
                     transliteration, gloss_en, strong_classical, strong_extended, morphology, language,
                     alignment_status, alignment_source_key
              FROM ol_tokens
-             WHERE strong_classical = ?1 OR strong_extended = ?2
-                OR strong_classical = ?2 OR strong_extended = ?3
-                OR strong_extended LIKE ?4
-             ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?5 OFFSET ?6",
+             WHERE strong_extended = ?1 OR strong_classical = ?2
+             ORDER BY edition_id, osis_id, chapter, verse, position LIMIT ?3 OFFSET ?4",
             None,
         )
     };
+    let like_suffix = format!("{extended}%");
     let mut stmt = conn.prepare(sql)?;
-    let rows = if let Some(e) = ed {
-        stmt.query_map(
-            params![e, key, extended, classical, like_suffix, limit, offset],
+    let rows = match (ed, with_suffix) {
+        (Some(e), true) => stmt.query_map(
+            params![e, extended, classical, like_suffix, limit, offset],
             map_token,
-        )?
-    } else {
-        stmt.query_map(
-            params![key, extended, classical, like_suffix, limit, offset],
+        )?,
+        (Some(e), false) => stmt.query_map(
+            params![e, extended, classical, limit, offset],
             map_token,
-        )?
+        )?,
+        (None, true) => stmt.query_map(
+            params![extended, classical, like_suffix, limit, offset],
+            map_token,
+        )?,
+        (None, false) => stmt.query_map(params![extended, classical, limit, offset], map_token)?,
     };
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

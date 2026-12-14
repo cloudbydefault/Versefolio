@@ -14,8 +14,12 @@ pub struct StrongClassification {
     pub is_classical_range: bool,
 }
 
+/// Normalize user input to a classified Strong id (case-insensitive `g`/`h`, optional braces).
 pub fn classify_strong_id(raw: &str) -> Option<StrongClassification> {
-    let s = raw.trim().trim_matches(|c| c == '{' || c == '}');
+    let s = raw
+        .trim()
+        .trim_matches(|c| c == '{' || c == '}')
+        .to_uppercase();
     if s.is_empty() {
         return None;
     }
@@ -135,5 +139,20 @@ mod tests {
         let (c, e) = greek_strong_from_tagnt("G26=N-ASF");
         assert_eq!(c, "G0026");
         assert!(!e.is_empty());
+    }
+
+    #[test]
+    fn lowercase_and_short_form_normalize_to_classical() {
+        let c = classify_strong_id("g25").unwrap();
+        assert_eq!(c.classical, "G0025");
+        assert_eq!(c.extended, "G0025");
+        let c2 = classify_strong_id("G25").unwrap();
+        assert_eq!(c2.classical, "G0025");
+    }
+
+    #[test]
+    fn hebrew_short_form() {
+        let c = classify_strong_id("h7225").unwrap();
+        assert_eq!(c.classical, "H7225");
     }
 }

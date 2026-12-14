@@ -74,6 +74,9 @@ fn main() {
     bench("strong_occurrence", || {
         let _ = search_strong_occurrences(&conn, "G3056", Some("SBLGNT"), 0, 50).unwrap();
     });
+    bench("strong_occurrence_g25", || {
+        let _ = search_strong_occurrences(&conn, "G25", Some("SBLGNT"), 0, 50).unwrap();
+    });
     bench("lexicon_lookup", || {
         let _ = lexicon_lookup(&conn, "H7225H").unwrap();
     });
@@ -82,6 +85,9 @@ fn main() {
     });
     bench("ol_chapter_tahot", || {
         let _ = get_ol_chapter(&conn, "TAHOT", "Gen", 1).unwrap();
+    });
+    bench("ol_chapter_sblgnt", || {
+        let _ = get_ol_chapter(&conn, "SBLGNT", "John", 1).unwrap();
     });
     bench("parallel_ol_mapped", || {
         let _ =

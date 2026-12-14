@@ -1,7 +1,7 @@
 mod commands;
 pub mod corpus;
 pub mod db;
-mod error;
+pub mod error;
 pub mod import;
 pub mod models;
 pub mod reference;

@@ -26,63 +26,111 @@ struct StepRef {
     verse_end: i32,
 }
 
+/// Re-import TVTMS mappings using a single write transaction (BEGIN IMMEDIATE).
 pub fn import_tvtms(conn: &Connection, path: &Path) -> AppResult<u64> {
+    conn.execute("BEGIN IMMEDIATE", [])?;
+    let result = (|| {
+        conn.execute("DELETE FROM versification_mappings", [])?;
+        import_tvtms_lines(conn, path)
+    })();
+    match result {
+        Ok(count) => {
+            conn.execute("COMMIT", [])?;
+            Ok(count)
+        }
+        Err(e) => {
+            let _ = conn.execute("ROLLBACK", []);
+            Err(e)
+        }
+    }
+}
+
+/// Idempotent row count for audits (does not delete existing data).
+pub fn count_tvtms_rows_from_source(path: &Path) -> AppResult<u64> {
+    let conn = Connection::open_in_memory()?;
+    conn.execute_batch(
+        "CREATE TABLE versification_mappings (
+            id INTEGER PRIMARY KEY,
+            tradition_a TEXT, tradition_b TEXT, osis_id TEXT,
+            chapter_a INTEGER, verse_a INTEGER, chapter_b INTEGER, verse_b INTEGER,
+            mapping_kind TEXT, note TEXT
+        );",
+    )?;
+    import_tvtms_lines(&conn, path)
+}
+
+fn import_tvtms_lines(conn: &Connection, path: &Path) -> AppResult<u64> {
     let f = File::open(path).map_err(|e| AppError::msg(format!("open {path:?}: {e}")))?;
     let reader = BufReader::new(f);
-    conn.execute("DELETE FROM versification_mappings", [])?;
-    let tx = conn.unchecked_transaction()?;
     let mut count = 0u64;
     {
-        let mut stmt = tx.prepare(
+        let mut stmt = conn.prepare(
             "INSERT INTO versification_mappings (
             tradition_a, tradition_b, osis_id, chapter_a, verse_a, chapter_b, verse_b, mapping_kind, note
          ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         )?;
         for line in reader.lines() {
-        let line = line?;
-        if line.starts_with("OneToOne\t") {
-            let cols: Vec<&str> = line.split('\t').collect();
-            if cols.len() >= 3 {
-                if let (Some(e), Some(h)) = (parse_step_ref(cols[1]), parse_step_ref(cols[2])) {
-                    if e.osis == h.osis {
-                        count += insert_ref_pairs(
-                            &mut stmt,
-                            &e,
-                            &h,
-                            "one_to_one",
-                            "TVTMS OneToOne",
-                        )?;
+            let line = line?;
+            if line.starts_with("OneToOne\t") {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() >= 3 {
+                    if let (Some(e), Some(h)) = (parse_step_ref(cols[1]), parse_step_ref(cols[2])) {
+                        if e.osis == h.osis {
+                            count += insert_ref_pairs(
+                                &mut stmt,
+                                &e,
+                                &h,
+                                "one_to_one",
+                                "TVTMS OneToOne",
+                            )?;
+                        }
+                    }
+                }
+                continue;
+            }
+            if is_jsword_bridge_line(&line) {
+                if let Some((lhs, rhs)) = line.split_once('=') {
+                    let lhs = lhs.trim().trim_matches('"').trim_matches(',');
+                    let rhs = rhs.trim().trim_matches('"').trim_matches(',');
+                    if let (Some(a), Some(b)) = (parse_step_ref(lhs), parse_step_ref(rhs)) {
+                        if a.osis == b.osis && (a.chapter != b.chapter || a.verse != b.verse) {
+                            count += insert_ref_pairs(&mut stmt, &a, &b, "bridge", "TVTMS jsword")?;
+                            continue;
+                        }
                     }
                 }
             }
-            continue;
-        }
-        if line.contains('=') && line.contains('.') {
-            if let Some((lhs, rhs)) = line.split_once('=') {
-                let lhs = lhs.trim().trim_matches('"').trim_matches(',');
-                let rhs = rhs.trim().trim_matches('"').trim_matches(',');
-                if let (Some(a), Some(b)) = (parse_step_ref(lhs), parse_step_ref(rhs)) {
-                    if a.osis == b.osis && (a.chapter != b.chapter || a.verse != b.verse) {
-                        count += insert_ref_pairs(&mut stmt, &a, &b, "bridge", "TVTMS expr")?;
-                        continue;
+            if line.contains('\t') && !line.starts_with('$') && !line.starts_with('\'') {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() == 2 {
+                    if let (Some(a), Some(b)) = (parse_step_ref(cols[0]), parse_step_ref(cols[1])) {
+                        if a.osis == b.osis && (a.chapter != b.chapter || a.verse != b.verse) {
+                            count +=
+                                insert_ref_pairs(&mut stmt, &a, &b, "bridge", "TVTMS ref bridge")?;
+                        }
                     }
                 }
             }
-        }
-        if line.contains('\t') && !line.starts_with('$') && !line.starts_with('\'') {
-            let cols: Vec<&str> = line.split('\t').collect();
-            if cols.len() == 2 {
-                if let (Some(a), Some(b)) = (parse_step_ref(cols[0]), parse_step_ref(cols[1])) {
-                    if a.osis == b.osis && (a.chapter != b.chapter || a.verse != b.verse) {
-                        count += insert_ref_pairs(&mut stmt, &a, &b, "bridge", "TVTMS ref bridge")?;
-                    }
-                }
-            }
-        }
         }
     }
-    tx.commit()?;
     Ok(count)
+}
+
+/// Jsword export lines look like `"Acts.19.40!a=Acts.19.40"` — not spreadsheet metadata.
+fn is_jsword_bridge_line(line: &str) -> bool {
+    if !line.contains('=') || !line.contains('.') {
+        return false;
+    }
+    let lhs = line.split('=').next().unwrap_or("").trim();
+    let lhs = lhs.trim_matches('"').trim_matches(',');
+    let Some((book, rest)) = lhs.split_once('.') else {
+        return false;
+    };
+    if book.is_empty() || rest.is_empty() {
+        return false;
+    }
+    let book = book.trim_start_matches('*');
+    book.chars().all(|c| c.is_ascii_alphabetic()) && rest.chars().next().is_some_and(|c| c.is_ascii_digit())
 }
 
 fn insert_ref_pairs(
@@ -254,5 +302,13 @@ mod tests {
         assert_eq!(r.osis, "Acts");
         assert_eq!(r.chapter, 19);
         assert_eq!(r.verse, 40);
+    }
+
+    #[test]
+    fn jsword_bridge_line_detection() {
+        assert!(is_jsword_bridge_line(r#""Mal.4:1=Mal.3:19","#));
+        assert!(!is_jsword_bridge_line(
+            "Spreadsheet version at https://docs.google.com/spreadsheets/d/1mx"
+        ));
     }
 }
