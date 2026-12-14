@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { FileText, Plus } from "lucide-react";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button, Input } from "../ui";
+import { BulkTagDialog } from "./BulkTagDialog";
 import { MarkdownNoteEditor } from "./MarkdownNoteEditor";
 import { SpaceItemList } from "./SpaceItemList";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
 export function SpaceWorkspace({ app }: { app: App }) {
+  const [bulkTagOpen, setBulkTagOpen] = useState(false);
   const space = app.spaces.find((s) => s.id === app.activeSpaceId);
   const childSpaces = app.spaces.filter((s) => s.parent_id === space?.id);
 
@@ -61,14 +64,7 @@ export function SpaceWorkspace({ app }: { app: App }) {
           <Button variant="ghost" size="sm" onClick={() => void app.createNote("New note")}>
             <FileText size={14} /> Add note
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              const name = window.prompt("Sub-Space name");
-              if (name?.trim()) void app.createChildSpace(space.id, name.trim());
-            }}
-          >
+          <Button variant="ghost" size="sm" onClick={() => app.openCreateSubSpace(space)}>
             <Plus size={14} /> Sub-Space
           </Button>
         </div>
@@ -110,14 +106,7 @@ export function SpaceWorkspace({ app }: { app: App }) {
       {app.selectedItemIds.length > 0 && (
         <div className="space-bulk-bar" role="toolbar" aria-label="Selected items">
           <span>{app.selectedItemIds.length} selected</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              const tags = window.prompt("Tags (comma-separated)");
-              if (tags) void app.bulkTagSelected(tags);
-            }}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setBulkTagOpen(true)}>
             Tag
           </Button>
           <Button variant="ghost" size="sm" onClick={() => void app.bulkRemoveSelected()}>
@@ -147,6 +136,17 @@ export function SpaceWorkspace({ app }: { app: App }) {
         items={app.spaceItems}
         displayItems={filteredItems}
       />
+
+      {bulkTagOpen && (
+        <BulkTagDialog
+          count={app.selectedItemIds.length}
+          onClose={() => setBulkTagOpen(false)}
+          onApply={async (tags) => {
+            await app.bulkTagSelected(tags);
+            setBulkTagOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

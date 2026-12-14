@@ -142,6 +142,12 @@ export function Sidebar({
             setCtx(null);
             app.setSpaceContextMenu(null);
           }}
+          onAddChild={() => {
+            const s = (ctx ?? app.spaceContextMenu)!.space;
+            app.openCreateSubSpace(s);
+            setCtx(null);
+            app.setSpaceContextMenu(null);
+          }}
           onDelete={() => {
             const s = (ctx ?? app.spaceContextMenu)!.space;
             app.requestDeleteSpace(s);

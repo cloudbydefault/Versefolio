@@ -7,6 +7,7 @@ export function SpaceContextMenu({
   onClose,
   onOpen,
   onRename,
+  onAddChild,
   onDelete,
 }: {
   x: number;
@@ -15,6 +16,7 @@ export function SpaceContextMenu({
   onClose: () => void;
   onOpen: () => void;
   onRename: () => void;
+  onAddChild: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -30,6 +32,9 @@ export function SpaceContextMenu({
         </button>
         <button type="button" onClick={onRename}>
           Edit details…
+        </button>
+        <button type="button" onClick={onAddChild}>
+          New Sub-Space…
         </button>
         <button type="button" className="danger" onClick={onDelete}>
           Delete Space

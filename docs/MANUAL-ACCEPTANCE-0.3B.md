@@ -5,7 +5,7 @@ Run with `npm run dev:stable` on `feature/full-corpus-search` after the Phase B 
 ## Core Spaces workflow
 
 - [ ] Truth and December26 Spaces present unchanged
-- [ ] Nested Spaces: Biblical characters → Elisha → Dothan
+- [ ] Nested Spaces: Biblical characters → Elisha → Dothan (center **Sub-Space** button or sidebar **New Sub-Space…**)
 - [ ] Drag non-consecutive verses into Dothan
 - [ ] Lexical capture + standalone note + **reorder** items (handles, drop line, ↑/↓ in item menu)
 - [ ] Reorder persistence survives reload; failed save restores previous order (simulate offline if needed)

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { spacesCreateChildPayload } from "../lib/spacesCreateChild";
 import type {
   AppInitStatus,
   BookInfo,
@@ -185,11 +186,7 @@ export const api = {
   spacesGetTags: (spaceId: string) =>
     invoke<string[]>("spaces_get_tags", { spaceId }),
   spacesCreateChild: (parentId: string, name: string, description?: string) =>
-    invoke<SpaceSummary>("spaces_create_child", {
-      parentId,
-      name,
-      description: description ?? null,
-    }),
+    invoke<SpaceSummary>("spaces_create_child", spacesCreateChildPayload(parentId, name, description)),
   spacesMove: (spaceId: string, parentId: string | null, sortOrder?: number) =>
     invoke<void>("spaces_move", {
       spaceId,

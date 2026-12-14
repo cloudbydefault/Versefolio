@@ -9,6 +9,7 @@ import { useAnnotationOperation } from "../../hooks/useAnnotationOperation";
 import { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button } from "../ui";
 import { CenterWorkspace } from "./CenterWorkspace";
+import { CreateSubSpaceDialog } from "../spaces/CreateSubSpaceDialog";
 import { CreateSpaceDialog } from "./CreateSpaceDialog";
 import { Sidebar } from "./Sidebar";
 import { StudyInspector } from "./StudyInspector";
@@ -110,6 +111,16 @@ export function AppShell() {
         onClose={() => app.setCreateSpaceOpen(false)}
         onCreate={(name, capture) => void app.createSpace(name, capture)}
       />
+
+      {app.createSubSpaceParent && (
+        <CreateSubSpaceDialog
+          parent={app.createSubSpaceParent}
+          onClose={() => app.setCreateSubSpaceParent(null)}
+          onCreate={(name, description) =>
+            app.createChildSpace(app.createSubSpaceParent!.id, name, description)
+          }
+        />
+      )}
 
       <ToastHost
         toast={app.toast}

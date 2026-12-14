@@ -115,6 +115,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const [inspector, setInspector] = useState<InspectorTarget>({ type: "none" });
   const [toast, setToast] = useState<ToastState>(null);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+  const [createSubSpaceParent, setCreateSubSpaceParent] = useState<SpaceSummary | null>(null);
 
   const selectedRefs = useMemo(() => refsFromSelection(selection), [selection]);
   const selectionLabel = useMemo(
@@ -725,10 +726,26 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setSpaceSearchHits(await api.spacesSearch(activeSpaceId, query, includeDescendants));
   };
 
-  const createChildSpace = async (parentId: string, name: string) => {
-    const sp = await api.spacesCreateChild(parentId, name);
-    setSpaces(await api.spacesList());
-    await selectSpace(sp.id);
+  const openCreateSubSpace = (parent: SpaceSummary) => {
+    setCreateSubSpaceParent(parent);
+  };
+
+  const createChildSpace = async (parentId: string, name: string, description = "") => {
+    try {
+      await api.spacesSetExpanded(parentId, true);
+      const sp = await api.spacesCreateChild(parentId, name, description || undefined);
+      setSpaces(await api.spacesList());
+      setCreateSubSpaceParent(null);
+      await selectSpace(sp.id);
+      setToast({
+        kind: "message",
+        text: `Sub-Space “${sp.name}” created.`,
+        tone: "success",
+      });
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+      throw e;
+    }
   };
 
   const openNoteForEdit = async (itemId: string) => {
@@ -946,6 +963,9 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setToast,
     createSpaceOpen,
     setCreateSpaceOpen,
+    createSubSpaceParent,
+    setCreateSubSpaceParent,
+    openCreateSubSpace,
     onVerseClick,
     onTokenClick,
     onAnnotatedWordClick,
