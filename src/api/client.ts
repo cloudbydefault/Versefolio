@@ -14,6 +14,8 @@ import type {
   LexiconEntry,
   LexiconOccurrence,
   OlToken,
+  TranslationAnnotationEditionStatus,
+  TranslationAnnotationValidation,
   TranslationWordAnnotation,
   VerseDetail,
   VerseRef,
@@ -118,6 +120,15 @@ export const api = {
     }),
   importTranslationAnnotationsJsonl: (editionId: string, path: string) =>
     invoke<number>("import_translation_annotations_jsonl", { editionId, path }),
+  validateTranslationAnnotationsJsonl: (editionId: string, path: string) =>
+    invoke<TranslationAnnotationValidation>("validate_translation_annotations_jsonl", {
+      editionId,
+      path,
+    }),
+  removeTranslationAnnotations: (editionId: string) =>
+    invoke<number>("remove_translation_annotations", { editionId }),
+  translationAnnotationsStatus: (editionId: string) =>
+    invoke<TranslationAnnotationEditionStatus>("translation_annotations_status", { editionId }),
   spacesList: () => invoke<SpaceSummary[]>("spaces_list"),
   spacesCreate: (name: string, note?: string) =>
     invoke<SpaceSummary>("spaces_create", { name, note: note ?? null }),

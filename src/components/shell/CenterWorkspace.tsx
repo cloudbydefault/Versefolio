@@ -246,7 +246,9 @@ export function CenterWorkspace({ app }: { app: App }) {
           </div>
         )}
 
-        {!app.loading && app.centerView === "about" && <AboutPanel init={app.init} />}
+        {!app.loading && app.centerView === "about" && (
+          <AboutPanel init={app.init} onAnnotationsChanged={app.refreshEditionStrongAvailability} />
+        )}
       </div>
     </section>
   );

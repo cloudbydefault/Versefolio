@@ -113,6 +113,32 @@ pub struct LibraryDiagnostics {
     pub editions: Vec<EditionStats>,
     pub parser_version: Option<String>,
     pub source_zip_note: Option<String>,
+    pub content_fingerprint: String,
+    pub scripture_schema_version: u32,
+    pub bundled_content_fingerprint: Option<String>,
+    pub bundled_matches_installed: bool,
+    pub greek_strong_annotated_tokens: u64,
+    pub translation_annotations: Vec<TranslationAnnotationEditionStatus>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslationAnnotationEditionStatus {
+    pub edition_id: String,
+    pub annotation_count: u64,
+    pub annotated_verse_count: u64,
+    pub source_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslationAnnotationValidation {
+    pub path: String,
+    pub edition_id: String,
+    pub lines_ok: u64,
+    pub lines_skipped_edition: u64,
+    pub annotated_word_count: u64,
+    pub annotated_verse_count: u64,
+    pub errors: Vec<String>,
+    pub valid: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

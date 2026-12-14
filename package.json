@@ -14,10 +14,11 @@
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
-    "@fontsource/noto-serif-hebrew": "^5.2.5",
     "@fontsource/noto-serif": "^5.2.5",
+    "@fontsource/noto-serif-hebrew": "^5.2.5",
     "@fontsource/source-serif-4": "^5.3.2",
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@vitest/coverage-v8": "^5.1.2",

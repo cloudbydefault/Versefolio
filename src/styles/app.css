@@ -887,3 +887,65 @@
   grid-template-columns: 120px 1fr;
   gap: var(--space-2) var(--space-4);
 }
+
+.library-annotations {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.library-annotations h3 {
+  color: var(--color-text);
+  font-size: 15px;
+  margin: 0 0 var(--space-2);
+}
+
+.library-annotations__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.library-annotations__path {
+  font-size: 11px;
+  word-break: break-all;
+  opacity: 0.85;
+}
+
+.library-annotations__ack {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: 12px;
+  margin: var(--space-3) 0;
+}
+
+.library-annotations__report {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 4px var(--space-3);
+  font-size: 12px;
+}
+
+.library-annotations__errors {
+  font-size: 12px;
+  color: var(--color-danger, #c44);
+  margin: var(--space-2) 0;
+  padding-left: 1.2em;
+}
+
+.library-annotations__message {
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.library-annotations__hint {
+  font-size: 11px;
+  margin-top: var(--space-3);
+  opacity: 0.9;
+}
+
+.library-annotations__status {
+  font-size: 12px;
+}

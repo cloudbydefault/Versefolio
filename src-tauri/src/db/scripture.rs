@@ -258,7 +258,10 @@ pub fn search_page(
     })
 }
 
-pub fn library_diagnostics(conn: &Connection) -> AppResult<crate::models::LibraryDiagnostics> {
+pub fn library_diagnostics(
+    conn: &Connection,
+    bundled_fingerprint: Option<&str>,
+) -> AppResult<crate::models::LibraryDiagnostics> {
     let editions = library_stats(conn)?
         .into_iter()
         .map(|(edition_id, verse_count, book_count, chapter_count)| {
@@ -284,10 +287,42 @@ pub fn library_diagnostics(conn: &Connection) -> AppResult<crate::models::Librar
             |r| r.get(0),
         )
         .ok();
+    let manifest = crate::corpus::manifest::read_corpus_manifest(conn).ok();
+    let content_fingerprint = manifest
+        .as_ref()
+        .map(|m| m.content_fingerprint.clone())
+        .unwrap_or_default();
+    let scripture_schema_version: u32 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let greek_strong_annotated_tokens: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ol_tokens WHERE edition_id='SBLGNT' AND strong_extended != ''",
+        [],
+        |r| r.get(0),
+    )?;
+    let translation_annotations = ["LSG1910"]
+        .iter()
+        .filter_map(|ed| {
+            crate::db::translation_annotations::edition_status(conn, ed).ok()
+        })
+        .collect();
+    let bundled_matches_installed = bundled_fingerprint
+        .map(|b| b == content_fingerprint)
+        .unwrap_or(true);
     Ok(crate::models::LibraryDiagnostics {
         editions,
         parser_version,
         source_zip_note,
+        content_fingerprint,
+        scripture_schema_version,
+        bundled_content_fingerprint: bundled_fingerprint.map(str::to_string),
+        bundled_matches_installed,
+        greek_strong_annotated_tokens: greek_strong_annotated_tokens as u64,
+        translation_annotations,
     })
 }
 

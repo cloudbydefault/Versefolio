@@ -1,4 +1,5 @@
-use crate::corpus::activate::prepare_scripture_database;
+use crate::corpus::activate::{bundled_corpus_path, prepare_scripture_database};
+use crate::corpus::manifest::read_corpus_manifest;
 use crate::db::open_connection;
 use crate::db::scripture::{
     corpus_label, fts5_available, is_demo_fixture, migrate_scripture,
@@ -18,6 +19,7 @@ pub struct AppState {
     pub workspace_path: PathBuf,
     pub fts5_available: bool,
     pub corpus_upgrade_message: Option<String>,
+    pub bundled_content_fingerprint: Option<String>,
 }
 
 impl AppState {
@@ -30,6 +32,12 @@ impl AppState {
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");
 
+        let bundled_content_fingerprint = bundled_corpus_path(app).and_then(|p| {
+            open_connection(&p)
+                .ok()
+                .and_then(|c| read_corpus_manifest(&c).ok())
+                .map(|m| m.content_fingerprint)
+        });
         let upgrade = prepare_scripture_database(app, &scripture_path, &workspace_path)?;
         let upgrade_message = if upgrade.upgraded {
             Some(upgrade.message)
@@ -56,6 +64,7 @@ impl AppState {
             workspace_path,
             fts5_available: fts,
             corpus_upgrade_message: upgrade_message,
+            bundled_content_fingerprint,
         })
     }
 

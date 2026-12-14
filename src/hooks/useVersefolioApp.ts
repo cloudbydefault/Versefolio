@@ -157,6 +157,18 @@ export function useVersefolioApp() {
     return verses;
   }, []);
 
+  const refreshEditionStrongAvailability = useCallback(async () => {
+    try {
+      const has = await api.editionHasTranslationStrong("LSG1910");
+      setEditionStrongAvailable(has);
+      if (editionId === "LSG1910" && osisId && chapter) {
+        await loadChapter(editionId, osisId, chapter);
+      }
+    } catch {
+      setEditionStrongAvailable(false);
+    }
+  }, [editionId, osisId, chapter, loadChapter]);
+
   useEffect(() => {
     (async () => {
       try {
@@ -691,6 +703,7 @@ export function useVersefolioApp() {
     deleteSpace,
     openCaptureInReader,
     refreshSpaces,
+    refreshEditionStrongAvailability,
     setTags,
     DND_MIME,
   };

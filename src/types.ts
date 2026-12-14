@@ -161,6 +161,30 @@ export interface LibraryDiagnostics {
   }[];
   parser_version: string | null;
   source_zip_note: string | null;
+  content_fingerprint: string;
+  scripture_schema_version: number;
+  bundled_content_fingerprint: string | null;
+  bundled_matches_installed: boolean;
+  greek_strong_annotated_tokens: number;
+  translation_annotations: TranslationAnnotationEditionStatus[];
+}
+
+export interface TranslationAnnotationEditionStatus {
+  edition_id: string;
+  annotation_count: number;
+  annotated_verse_count: number;
+  source_ref: string | null;
+}
+
+export interface TranslationAnnotationValidation {
+  path: string;
+  edition_id: string;
+  lines_ok: number;
+  lines_skipped_edition: number;
+  annotated_word_count: number;
+  annotated_verse_count: number;
+  errors: string[];
+  valid: boolean;
 }
 
 export function verseKey(ref: VerseRef): string {

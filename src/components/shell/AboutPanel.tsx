@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { AppInitStatus, LibraryDiagnostics } from "../../types";
+import { LibraryAnnotationsPanel } from "./LibraryAnnotationsPanel";
 
-export function AboutPanel({ init }: { init: AppInitStatus | null }) {
+export function AboutPanel({
+  init,
+  onAnnotationsChanged,
+}: {
+  init: AppInitStatus | null;
+  onAnnotationsChanged?: () => void;
+}) {
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
   useEffect(() => {
     void api.libraryDiagnostics().then(setDiag).catch(() => setDiag(null));
@@ -46,6 +53,24 @@ export function AboutPanel({ init }: { init: AppInitStatus | null }) {
             <dd>{diag.parser_version}</dd>
           </>
         )}
+        {diag?.content_fingerprint && (
+          <>
+            <dt>Corpus fingerprint</dt>
+            <dd style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}>
+              {diag.content_fingerprint.slice(0, 18)}…
+            </dd>
+          </>
+        )}
+        {diag && (
+          <>
+            <dt>Schema</dt>
+            <dd>v{diag.scripture_schema_version}</dd>
+            <dt>Greek Strong tokens</dt>
+            <dd>{diag.greek_strong_annotated_tokens.toLocaleString()}</dd>
+            <dt>Bundle match</dt>
+            <dd>{diag.bundled_matches_installed ? "Installed matches app bundle" : "Differs from bundle"}</dd>
+          </>
+        )}
         <dt>FTS5</dt>
         <dd>{init.fts5_available ? "Available (search index)" : "Unavailable"}</dd>
         <dt>Scripture DB</dt>
@@ -56,6 +81,7 @@ export function AboutPanel({ init }: { init: AppInitStatus | null }) {
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
+      <LibraryAnnotationsPanel onImported={() => onAnnotationsChanged?.()} />
       <p style={{ marginTop: 24 }}>
         Source manifests, licenses, and USFM layout are documented in <code>docs/SOURCES.md</code>.
       </p>

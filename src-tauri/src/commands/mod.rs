@@ -5,8 +5,10 @@ use crate::db::lexical::{
     search_strong_occurrences as db_search_strong_occurrences,
 };
 use crate::db::translation_annotations::{
-    edition_has_annotations, import_jsonl, list_chapter_annotations,
+    clear_edition, edition_has_annotations, edition_status, import_jsonl, list_chapter_annotations,
+    validate_jsonl,
 };
+use crate::models::TranslationAnnotationValidation;
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
@@ -221,7 +223,11 @@ pub fn navigate_chapter(
 #[tauri::command]
 pub fn get_library_diagnostics(state: State<'_, AppState>) -> Result<LibraryDiagnostics, String> {
     let conn = state.scripture.lock().unwrap();
-    library_diagnostics(&conn).map_err(|e| e.to_string())
+    library_diagnostics(
+        &conn,
+        state.bundled_content_fingerprint.as_deref(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -439,5 +445,54 @@ pub fn import_translation_annotations_jsonl(
     state: State<'_, AppState>,
 ) -> Result<u64, String> {
     let conn = state.scripture.lock().unwrap();
-    import_jsonl(&conn, &edition_id, std::path::Path::new(&path)).map_err(|e| e.to_string())
+    let n = import_jsonl(&conn, &edition_id, std::path::Path::new(&path))
+        .map_err(|e| e.to_string())?;
+    let workspace = state.workspace.lock().unwrap();
+    let prov = serde_json::json!({
+        "edition_id": edition_id,
+        "path": path,
+        "imported_count": n,
+        "imported_at": chrono::Utc::now().to_rfc3339(),
+    });
+    crate::db::workspace::set_setting(
+        &workspace,
+        &format!("translation_import:{edition_id}"),
+        &prov.to_string(),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn validate_translation_annotations_jsonl(
+    edition_id: String,
+    path: String,
+) -> Result<TranslationAnnotationValidation, String> {
+    validate_jsonl(std::path::Path::new(&path), &edition_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn remove_translation_annotations(
+    edition_id: String,
+    state: State<'_, AppState>,
+) -> Result<u64, String> {
+    let conn = state.scripture.lock().unwrap();
+    let n = clear_edition(&conn, &edition_id).map_err(|e| e.to_string())?;
+    let workspace = state.workspace.lock().unwrap();
+    crate::db::workspace::set_setting(
+        &workspace,
+        &format!("translation_import:{edition_id}"),
+        "",
+    )
+    .ok();
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn translation_annotations_status(
+    edition_id: String,
+    state: State<'_, AppState>,
+) -> Result<crate::models::TranslationAnnotationEditionStatus, String> {
+    let conn = state.scripture.lock().unwrap();
+    edition_status(&conn, &edition_id).map_err(|e| e.to_string())
 }

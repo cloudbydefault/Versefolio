@@ -1,0 +1,195 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../../api/client";
+import type {
+  TranslationAnnotationEditionStatus,
+  TranslationAnnotationValidation,
+} from "../../types";
+import { Button } from "../ui";
+
+const LSG_EDITION = "LSG1910";
+
+export function LibraryAnnotationsPanel({
+  onImported,
+}: {
+  onImported: () => void;
+}) {
+  const [status, setStatus] = useState<TranslationAnnotationEditionStatus | null>(null);
+  const [path, setPath] = useState("");
+  const [validation, setValidation] = useState<TranslationAnnotationValidation | null>(null);
+  const [permission, setPermission] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const refreshStatus = useCallback(() => {
+    void api
+      .translationAnnotationsStatus(LSG_EDITION)
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  }, []);
+
+  useEffect(() => {
+    refreshStatus();
+  }, [refreshStatus]);
+
+  const pickFile = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: "JSONL", extensions: ["jsonl"] }],
+    });
+    if (typeof selected === "string") {
+      setPath(selected);
+      setValidation(null);
+      setMessage(null);
+    }
+  };
+
+  const runValidate = async () => {
+    if (!path.trim()) {
+      setMessage("Choose a JSONL file first.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const v = await api.validateTranslationAnnotationsJsonl(LSG_EDITION, path);
+      setValidation(v);
+      if (!v.valid) {
+        setMessage("Validation failed — see errors below.");
+      }
+    } catch (e) {
+      setMessage(String(e));
+      setValidation(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runImport = async () => {
+    if (!permission) {
+      setMessage("Confirm you may use this dataset locally before importing.");
+      return;
+    }
+    if (!validation?.valid) {
+      setMessage("Validate a supported JSONL file before importing.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const n = await api.importTranslationAnnotationsJsonl(LSG_EDITION, path);
+      setMessage(`Imported ${n.toLocaleString()} annotated words for LSG 1910.`);
+      setValidation(null);
+      setPermission(false);
+      refreshStatus();
+      onImported();
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runRemove = async () => {
+    if (!status?.annotation_count) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const n = await api.removeTranslationAnnotations(LSG_EDITION);
+      setMessage(`Removed ${n.toLocaleString()} local annotation rows. Scripture text unchanged.`);
+      refreshStatus();
+      onImported();
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="library-annotations" aria-labelledby="library-annotations-heading">
+      <h3 id="library-annotations-heading">Annotated translation (local)</h3>
+      <p>
+        Louis Segond 1910 <strong>word-level Strong annotations</strong> are not part of the default
+        offline bundle. You may import a supported JSONL export for{" "}
+        <strong>personal study on this Mac</strong> only. Redistribution or sharing the derived database
+        remains your responsibility — Versefolio does not verify third-party licensing.
+      </p>
+      {status && status.annotation_count > 0 && (
+        <p className="library-annotations__status">
+          Installed locally:{" "}
+          <strong>{status.annotation_count.toLocaleString()}</strong> annotated words across{" "}
+          <strong>{status.annotated_verse_count.toLocaleString()}</strong> verse labels.
+        </p>
+      )}
+      <div className="library-annotations__actions">
+        <Button variant="default" size="sm" onClick={() => void pickFile()} disabled={busy}>
+          Choose JSONL…
+        </Button>
+        <Button variant="default" size="sm" onClick={() => void runValidate()} disabled={busy || !path}>
+          Validate
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => void runImport()}
+          disabled={busy || !validation?.valid || !permission}
+        >
+          Import
+        </Button>
+        {status && status.annotation_count > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => void runRemove()} disabled={busy}>
+            Remove local annotations
+          </Button>
+        )}
+      </div>
+      {path && (
+        <p className="library-annotations__path" title={path}>
+          {path}
+        </p>
+      )}
+      <label className="library-annotations__ack">
+        <input
+          type="checkbox"
+          checked={permission}
+          onChange={(e) => setPermission(e.target.checked)}
+        />
+        I confirm I have permission to use this annotation dataset on this device for personal research,
+        and I understand it is not redistributed with Versefolio releases.
+      </label>
+      {validation && (
+        <dl className="library-annotations__report">
+          <dt>Valid</dt>
+          <dd>{validation.valid ? "Yes" : "No"}</dd>
+          <dt>Edition</dt>
+          <dd>{validation.edition_id}</dd>
+          <dt>Lines parsed</dt>
+          <dd>{validation.lines_ok}</dd>
+          <dt>Annotated words</dt>
+          <dd>{validation.annotated_word_count.toLocaleString()}</dd>
+          <dt>Annotated verses</dt>
+          <dd>{validation.annotated_verse_count.toLocaleString()}</dd>
+          {validation.lines_skipped_edition > 0 && (
+            <>
+              <dt>Skipped (other edition)</dt>
+              <dd>{validation.lines_skipped_edition}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      {validation && validation.errors.length > 0 && (
+        <ul className="library-annotations__errors">
+          {validation.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+      {message && <p className="library-annotations__message">{message}</p>}
+      <p className="library-annotations__hint">
+        Generate JSONL locally with <code>npm run build:corpus</code> (see{" "}
+        <code>docs/LSG_STRONGS_ANNOTATIONS.md</code>). Scripture <code>display_text</code> stays
+        unchanged; annotations live in a separate table.
+      </p>
+    </section>
+  );
+}

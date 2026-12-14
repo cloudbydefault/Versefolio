@@ -14,6 +14,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let state = AppState::initialize(app)?;
             app.manage(state);
@@ -57,6 +58,9 @@ pub fn run() {
             commands::edition_has_translation_strong,
             commands::read_translation_annotations,
             commands::import_translation_annotations_jsonl,
+            commands::validate_translation_annotations_jsonl,
+            commands::remove_translation_annotations,
+            commands::translation_annotations_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
