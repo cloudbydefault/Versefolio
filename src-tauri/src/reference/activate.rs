@@ -1,3 +1,6 @@
+use crate::bundled_resources::{
+    resolve_bundled_sqlite, MIN_REFERENCE_BYTES, REFERENCE_MANIFEST_PATH,
+};
 use crate::db::open_connection;
 use crate::db::remove_sqlite_sidecars;
 use crate::error::{AppError, AppResult};
@@ -19,21 +22,13 @@ pub fn development_bundled_reference_path() -> Option<PathBuf> {
 }
 
 pub fn resolve_bundled_reference_path(app: Option<&App>) -> Option<PathBuf> {
-    if let Some(app) = app {
-        if let Ok(dir) = app.path().resource_dir() {
-            let p = dir.join("reference.sqlite");
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    if let Ok(env) = std::env::var("VERSEFOLIO_BUNDLED_REFERENCE") {
-        let p = PathBuf::from(env);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    development_bundled_reference_path()
+    resolve_bundled_sqlite(
+        app,
+        REFERENCE_MANIFEST_PATH,
+        MIN_REFERENCE_BYTES,
+        "VERSEFOLIO_BUNDLED_REFERENCE",
+        development_bundled_reference_path,
+    )
 }
 
 pub fn prepare_reference_database(

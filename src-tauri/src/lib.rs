@@ -1,5 +1,6 @@
 pub mod annotation_operation;
 mod commands;
+mod bundled_resources;
 pub mod corpus;
 pub mod demo_paths;
 pub mod demo_seed;

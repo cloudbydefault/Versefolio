@@ -1,3 +1,6 @@
+use crate::bundled_resources::{
+    resolve_bundled_sqlite, MIN_SCRIPTURE_BYTES, SCRIPTURE_MANIFEST_PATH,
+};
 use crate::corpus::manifest::{manifests_differ, read_corpus_manifest, CorpusManifest};
 use crate::db::translation_annotations::{
     copy_translation_annotations, prune_translation_annotations_against_corpus,
@@ -37,21 +40,13 @@ pub fn development_bundled_corpus_path() -> Option<PathBuf> {
 }
 
 pub fn resolve_bundled_corpus_path(app: Option<&App>) -> Option<PathBuf> {
-    if let Some(app) = app {
-        if let Ok(dir) = app.path().resource_dir() {
-            let p = dir.join("scripture.sqlite");
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    if let Ok(env) = std::env::var("VERSEFOLIO_BUNDLED_CORPUS") {
-        let p = PathBuf::from(env);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    development_bundled_corpus_path()
+    resolve_bundled_sqlite(
+        app,
+        SCRIPTURE_MANIFEST_PATH,
+        MIN_SCRIPTURE_BYTES,
+        "VERSEFOLIO_BUNDLED_CORPUS",
+        development_bundled_corpus_path,
+    )
 }
 
 pub fn bundled_corpus_path(app: &App) -> Option<PathBuf> {
