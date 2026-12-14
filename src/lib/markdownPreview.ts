@@ -13,7 +13,11 @@ export function renderMarkdownPreview(src: string): string {
     .replace(/^> (.+)$/gm, "<blockquote>$1</blockquote>")
     .replace(/^- \[ \] (.+)$/gm, '<div class="vf-md-check"><input type="checkbox" disabled /> $1</div>')
     .replace(/^- \[x\] (.+)$/gim, '<div class="vf-md-check"><input type="checkbox" checked disabled /> $1</div>')
-    .replace(/^- (.+)$/gm, "<li>$1</li>");
+    .replace(/^- (.+)$/gm, "<li>$1</li>")
+    .replace(
+      /\[([^\]]+)\]\((vf:[^)]+)\)/g,
+      '<a href="#" class="vf-research-link" data-vf-uri="$2">$1</a>',
+    );
   html = html.replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`);
   html = html.replace(/\n{2,}/g, "</p><p>");
   return `<div class="vf-md-preview"><p>${html}</p></div>`;

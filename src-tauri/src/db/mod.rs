@@ -11,6 +11,10 @@ pub mod workspace_items_ext;
 pub mod workspace_passage;
 pub mod workspace_notes;
 pub mod workspace_search;
+pub mod workspace_highlights;
+pub mod workspace_knowledge;
+pub mod workspace_links;
+pub mod workspace_export;
 
 use rusqlite::{backup::Backup, Connection, OpenFlags};
 use std::path::Path;

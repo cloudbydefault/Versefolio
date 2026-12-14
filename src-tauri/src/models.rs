@@ -322,6 +322,74 @@ pub struct TranslationWordAnnotation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerseHighlight {
+    pub id: String,
+    pub edition_id: String,
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse: u32,
+    pub color: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgeSearchHit {
+    pub doc_key: String,
+    pub doc_type: String,
+    pub space_id: Option<String>,
+    pub item_id: Option<String>,
+    pub title: String,
+    pub snippet: String,
+    pub ref_label: String,
+    pub updated_at: String,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgeObjectPick {
+    pub doc_key: String,
+    pub object_kind: String,
+    pub title: String,
+    pub space_id: Option<String>,
+    pub item_id: Option<String>,
+    pub ref_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RelatedStudyItem {
+    pub kind: String,
+    pub title: String,
+    pub space_id: Option<String>,
+    pub item_id: Option<String>,
+    pub highlight_id: Option<String>,
+    pub edition_id: Option<String>,
+    pub osis_id: Option<String>,
+    pub chapter: Option<u32>,
+    pub verse: Option<u32>,
+    pub strong_id: Option<String>,
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceExportPreview {
+    pub destination: String,
+    pub space_count: u32,
+    pub note_count: u32,
+    pub passage_count: u32,
+    pub lexical_count: u32,
+    pub highlight_count: u32,
+    pub expected_files: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceExportResult {
+    pub destination: String,
+    pub files_written: u32,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OlToken {
     pub token_key: String,
     pub edition_id: String,

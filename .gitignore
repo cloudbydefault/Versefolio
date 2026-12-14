@@ -26,6 +26,9 @@ dist-ssr
 # Rust / Tauri
 src-tauri/target
 
+# Local packaged builds (not distributed)
+release/
+
 # Local databases and caches (never commit personal study data)
 *.sqlite
 *.sqlite3

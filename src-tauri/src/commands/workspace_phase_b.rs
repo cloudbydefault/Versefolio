@@ -295,5 +295,6 @@ pub fn workspace_restore(
     )
     .map_err(|e| e.to_string())?;
     state.reload_workspace_connection().map_err(|e| e.to_string())?;
+    let _ = crate::commands::workspace_phase_c::rebuild_knowledge_after_restore(&state);
     Ok(safety.display().to_string())
 }

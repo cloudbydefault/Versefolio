@@ -4,6 +4,7 @@ import { noteContentSnapshot, shouldSkipNoteSave } from "../../lib/noteEditorSav
 import type { SpaceItemDetail, SpaceNoteRef, SpaceSummary, VerseRef } from "../../types";
 import { formatRefList } from "../../lib/selection";
 import { Button } from "../ui";
+import { InsertResearchLinkDialog } from "./InsertResearchLinkDialog";
 
 function wrapSelection(
   textarea: HTMLTextAreaElement,
@@ -53,6 +54,7 @@ export function MarkdownNoteEditor({
   const timerRef = useRef<number | null>(null);
   const saveGen = useRef(0);
   const bodyAreaRef = useRef<HTMLTextAreaElement>(null);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 
   titleRef.current = title;
   bodyRef.current = body;
@@ -269,7 +271,7 @@ export function MarkdownNoteEditor({
             <button type="button" onClick={insertReference}>
               Reference
             </button>
-            <button type="button" onClick={() => insertFormat("[", "](url)", "label")}>
+            <button type="button" onClick={() => setLinkDialogOpen(true)}>
               Link
             </button>
           </div>
@@ -290,9 +292,37 @@ export function MarkdownNoteEditor({
           <div
             className="note-editor__preview scripture-block"
             dangerouslySetInnerHTML={{ __html: renderMarkdownPreview(body) }}
+            onClick={(e) => {
+              const t = e.target as HTMLElement;
+              if (t.classList.contains("vf-research-link")) {
+                e.preventDefault();
+              }
+            }}
           />
         )}
       </div>
+      <InsertResearchLinkDialog
+        open={linkDialogOpen}
+        onClose={() => setLinkDialogOpen(false)}
+        onInsert={(md, ref) => {
+          const el = bodyAreaRef.current;
+          if (el) {
+            const start = el.selectionStart;
+            const val = el.value;
+            const next = val.slice(0, start) + md + val.slice(el.selectionEnd);
+            setBody(next);
+          } else {
+            setBody((b) => `${b}${b.endsWith("\n") || !b ? "" : "\n"}${md}`);
+          }
+          if (ref) {
+            const exists = noteRefsRef.current.some(
+              (r) => r.linked_item_id && r.linked_item_id === ref.linked_item_id,
+            );
+            if (!exists) noteRefsRef.current = [...noteRefsRef.current, ref];
+          }
+          markDirty();
+        }}
+      />
     </div>
   );
 }

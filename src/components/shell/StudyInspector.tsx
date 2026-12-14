@@ -1,23 +1,57 @@
 import { PanelRightClose } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
+import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
-import type { OlToken, SpaceItemDetail, SpaceSummary } from "../../types";
+import type { OlToken, RelatedStudyItem, SpaceItemDetail, SpaceSummary } from "../../types";
 import { verseKey } from "../../types";
 import { TagChipEditor } from "../ui/TagChipEditor";
 import { Button, Input, Label, Textarea } from "../ui";
+import { RelatedStudiesPanel } from "./RelatedStudiesPanel";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
 export function StudyInspector({
   app,
+  researchTabs,
   onCollapse,
 }: {
   app: App;
+  researchTabs: ResearchTabsApi;
   onCollapse: () => void;
 }) {
   const inspectorSpace = app.spaces.find(
     (s) => app.inspector.type === "space" && s.id === app.inspector.spaceId,
+  );
+
+  const openRelated = useCallback(
+    async (item: RelatedStudyItem) => {
+      if (item.deleted) return;
+      if (item.space_id) {
+        await researchTabs.openSpaceTab(item.space_id);
+        if (item.item_id) {
+          const rows = await api.spacesItems(item.space_id);
+          const row = rows.find((i) => i.id === item.item_id);
+          if (row?.item_kind === "note") {
+            await app.openNoteForEdit(row.id);
+          } else if (row) {
+            app.setInspector({ type: "item", item: row });
+          }
+        }
+        return;
+      }
+      if (item.edition_id && item.osis_id && item.chapter != null && item.verse != null) {
+        await researchTabs.openOrActivate("scripture", {
+          scripture: {
+            editionId: item.edition_id,
+            osisId: item.osis_id,
+            chapter: item.chapter,
+          },
+        });
+        await app.navigateTo(item.osis_id, item.chapter, item.verse);
+      }
+    },
+    [app, researchTabs],
   );
 
   return (
@@ -30,7 +64,7 @@ export function StudyInspector({
       </header>
       <div className="inspector-pane__body">
         {app.inspector.type === "selection" && app.selectedRefs.length > 0 && (
-          <SelectionInspector app={app} />
+          <SelectionInspector app={app} openRelated={openRelated} />
         )}
 
         {app.inspector.type === "space" && inspectorSpace && (
@@ -50,13 +84,14 @@ export function StudyInspector({
         )}
 
         {app.inspector.type === "token" && (
-          <TokenInspectorPanel token={app.inspector.token} app={app} />
+          <TokenInspectorPanel token={app.inspector.token} app={app} openRelated={openRelated} />
         )}
 
         {app.inspector.type === "item" && (
           <ItemInspectorPanel
             item={app.inspector.item}
             allTags={app.tags.map((t) => t.name)}
+            openRelated={openRelated}
             onSave={async (note, tagList) => {
               const item = app.inspector.type === "item" ? app.inspector.item : null;
               if (!item) return;
@@ -97,7 +132,19 @@ export function StudyInspector({
   );
 }
 
-function SelectionInspector({ app }: { app: App }) {
+function SelectionInspector({
+  app,
+  openRelated,
+}: {
+  app: App;
+  openRelated: (item: RelatedStudyItem) => void;
+}) {
+  const first = app.selectedRefs[0];
+  const loadRelated = useCallback(async () => {
+    if (!first) return [];
+    return api.relatedStudiesVerse(first.edition_id, first.osis_id, first.chapter, first.verse);
+  }, [first]);
+
   return (
     <div>
       <Label>Selected passage</Label>
@@ -113,6 +160,9 @@ function SelectionInspector({ app }: { app: App }) {
           );
         })}
       </ul>
+      {first && (
+        <RelatedStudiesPanel title="Related studies" load={loadRelated} onOpen={openRelated} />
+      )}
       <Label>Add to Space</Label>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
         {app.spaces.map((s) => (
@@ -176,12 +226,20 @@ function SpaceInspectorPanel({
 function TokenInspectorPanel({
   token,
   app,
+  openRelated,
 }: {
   token: OlToken;
   app: App;
+  openRelated: (item: RelatedStudyItem) => void;
 }) {
   const [entry, setEntry] = useState<Awaited<ReturnType<typeof api.lexiconLookup>>>(null);
   const [morph, setMorph] = useState<string | null>(null);
+  const strong = token.strong_extended || token.strong_classical;
+
+  const loadRelated = useCallback(async () => {
+    if (!strong) return [];
+    return api.relatedStudiesStrong(strong);
+  }, [strong]);
 
   useEffect(() => {
     void (async () => {
@@ -226,6 +284,9 @@ function TokenInspectorPanel({
       {entry && (
         <p dangerouslySetInnerHTML={{ __html: entry.gloss_brief || entry.definition.slice(0, 280) }} />
       )}
+      {strong && (
+        <RelatedStudiesPanel title="Related studies" load={loadRelated} onOpen={openRelated} />
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -247,15 +308,22 @@ function TokenInspectorPanel({
 function ItemInspectorPanel({
   item,
   allTags,
+  openRelated,
   onSave,
 }: {
   item: SpaceItemDetail;
   allTags: string[];
+  openRelated: (item: RelatedStudyItem) => void;
   onSave: (note: string, tagList: string[]) => Promise<void>;
 }) {
   const [note, setNote] = useState(item.note ?? "");
   const [tagList, setTagList] = useState(item.tags);
   const dirty = note !== (item.note ?? "") || tagList.join("\0") !== item.tags.join("\0");
+
+  const loadBacklinks = useCallback(async () => {
+    if (item.item_kind !== "note") return [];
+    return api.backlinksForNote(item.id);
+  }, [item.id, item.item_kind]);
 
   useEffect(() => {
     setNote(item.note ?? "");
@@ -286,6 +354,9 @@ function ItemInspectorPanel({
       >
         {dirty ? "Save changes" : "Saved"}
       </Button>
+      {item.item_kind === "note" && (
+        <RelatedStudiesPanel title="Backlinks" load={loadBacklinks} onOpen={openRelated} />
+      )}
     </FormBlock>
   );
 }

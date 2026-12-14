@@ -4,6 +4,8 @@ import type { AppInitStatus, LibraryDiagnostics } from "../../types";
 import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { LibraryAnnotationsPanel } from "./LibraryAnnotationsPanel";
 import { WorkspaceBackupPanel } from "./WorkspaceBackupPanel";
+import { ExportWorkspaceDialog } from "./ExportWorkspaceDialog";
+import type { SpaceSummary } from "../../types";
 import { Button } from "../ui";
 
 export function AboutPanel({
@@ -12,13 +14,16 @@ export function AboutPanel({
   onAnnotationsChanged,
   onPrepareWorkspaceRestore,
   onWorkspaceRestored,
+  spaces,
 }: {
   init: AppInitStatus | null;
   annotationOp: AnnotationOperationApi;
+  spaces: SpaceSummary[];
   onAnnotationsChanged?: () => void;
   onPrepareWorkspaceRestore?: () => Promise<void>;
   onWorkspaceRestored?: () => Promise<void>;
 }) {
+  const [exportOpen, setExportOpen] = useState(false);
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagError, setDiagError] = useState<string | null>(null);
@@ -162,6 +167,16 @@ export function AboutPanel({
         onPrepareRestore={onPrepareWorkspaceRestore}
         onRestored={onWorkspaceRestored}
       />
+      <section className="library-panel" style={{ marginTop: 24 }} aria-labelledby="workspace-export-heading">
+        <h3 id="workspace-export-heading">Markdown export</h3>
+        <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+          Export personal Spaces, notes, captures, and highlights for Obsidian or plain Markdown tools.
+        </p>
+        <Button variant="primary" size="sm" style={{ marginTop: 8 }} onClick={() => setExportOpen(true)}>
+          Export workspace…
+        </Button>
+      </section>
+      <ExportWorkspaceDialog open={exportOpen} spaces={spaces} onClose={() => setExportOpen(false)} />
       <LibraryAnnotationsPanel
         isDemoFixture={init.is_demo_fixture}
         annotationOp={annotationOp}

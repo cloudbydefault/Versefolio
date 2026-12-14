@@ -11,9 +11,11 @@ type App = ReturnType<typeof useVersefolioApp>;
 export function SpacesTree({
   app,
   scrollRef,
+  onOpenSpace,
 }: {
   app: App;
   scrollRef?: React.RefObject<HTMLElement | null>;
+  onOpenSpace?: (spaceId: string) => void;
 }) {
   const tree = useMemo(() => buildSpaceTree(app.spaces), [app.spaces]);
 
@@ -52,7 +54,14 @@ export function SpacesTree({
         </p>
       ) : (
         tree.map((node) => (
-          <SpaceTreeNodeRow key={node.space.id} node={node} depth={0} app={app} onDropSpace={onDropSpace} />
+          <SpaceTreeNodeRow
+            key={node.space.id}
+            node={node}
+            depth={0}
+            app={app}
+            onDropSpace={onDropSpace}
+            onOpenSpace={onOpenSpace}
+          />
         ))
       )}
     </div>
@@ -64,11 +73,13 @@ function SpaceTreeNodeRow({
   depth,
   app,
   onDropSpace,
+  onOpenSpace,
 }: {
   node: SpaceTreeNode;
   depth: number;
   app: App;
   onDropSpace: (id: string, e: React.DragEvent) => void;
+  onOpenSpace?: (spaceId: string) => void;
 }) {
   const { space } = node;
   const expanded = space.is_expanded !== false;
@@ -121,7 +132,7 @@ function SpaceTreeNodeRow({
         onDragStart={(e) => {
           writeDndPayload(e.dataTransfer, { kind: "space", spaceId: space.id }, space.name);
         }}
-        onClick={() => void app.selectSpace(space.id)}
+        onClick={() => void (onOpenSpace ? onOpenSpace(space.id) : app.selectSpace(space.id))}
         onContextMenu={(e) => app.openSpaceContextMenu(space, e.clientX, e.clientY)}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.length) return;
@@ -172,7 +183,14 @@ function SpaceTreeNodeRow({
       </TreeRow>
       {hasChildren && expanded &&
         node.children.map((ch) => (
-          <SpaceTreeNodeRow key={ch.space.id} node={ch} depth={depth + 1} app={app} onDropSpace={onDropSpace} />
+          <SpaceTreeNodeRow
+            key={ch.space.id}
+            node={ch}
+            depth={depth + 1}
+            app={app}
+            onDropSpace={onDropSpace}
+            onOpenSpace={onOpenSpace}
+          />
         ))}
     </div>
   );

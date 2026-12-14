@@ -4,13 +4,19 @@ import type { LexiconEntry, LexiconOccurrence } from "../../types";
 import { Button, Input } from "../ui";
 
 export function LexiconWorkspace({
+  initialQuery = "",
+  initialSelectedStrong = null,
+  onSessionChange,
   onOpenOccurrence,
   onAddToSpace,
 }: {
+  initialQuery?: string;
+  initialSelectedStrong?: string | null;
+  onSessionChange?: (state: { query: string; selectedStrong: string | null }) => void;
   onOpenOccurrence?: (editionId: string, osisId: string, chapter: number, verse: number) => void;
   onAddToSpace?: (strong: string, lemma?: string, language?: string, label?: string) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [entries, setEntries] = useState<LexiconEntry[]>([]);
   const [selected, setSelected] = useState<LexiconEntry | null>(null);
   const [occurrences, setOccurrences] = useState<LexiconOccurrence[]>([]);
@@ -58,6 +64,25 @@ export function LexiconWorkspace({
         ),
     );
   }, [selected]);
+
+  useEffect(() => {
+    onSessionChange?.({
+      query,
+      selectedStrong: selected?.strong_extended ?? null,
+    });
+  }, [onSessionChange, query, selected]);
+
+  useEffect(() => {
+    if (!initialSelectedStrong) return;
+    void (async () => {
+      const one = await api.lexiconLookup(initialSelectedStrong);
+      if (one) {
+        setEntries([one]);
+        setSelected(one);
+        setQuery(initialSelectedStrong);
+      }
+    })();
+  }, [initialSelectedStrong]);
 
   return (
     <div className="lexicon-workspace">

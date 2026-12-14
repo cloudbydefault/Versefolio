@@ -1,4 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo } from "react";
+import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { verseKey } from "../../types";
 import type { ReadingSettings } from "../../hooks/useReadingSettings";
@@ -13,6 +15,8 @@ import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation"
 import { AboutPanel } from "./AboutPanel";
 import { LexiconWorkspace } from "./LexiconWorkspace";
 import { SpaceWorkspace } from "../spaces/SpaceWorkspace";
+import { HighlightsWorkspace } from "./HighlightsWorkspace";
+import { KnowledgeWorkspace } from "./KnowledgeWorkspace";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -35,13 +39,22 @@ const READING_MODES: {
 export function CenterWorkspace({
   app,
   annotationOp,
+  researchTabs,
 }: {
   app: App;
   annotationOp: AnnotationOperationApi;
+  researchTabs: ResearchTabsApi;
 }) {
   const { settings, setSettings } = useReadingSettings();
 
   const editionLabel = app.editionId === "LSG1910" ? "Louis Segond 1910" : "Berean Standard Bible";
+  const highlightByVerse = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const h of app.chapterHighlights) {
+      map.set(h.verse, h.color);
+    }
+    return map;
+  }, [app.chapterHighlights]);
 
   return (
     <section className="workspace" aria-label="Workspace">
@@ -52,6 +65,8 @@ export function CenterWorkspace({
           {app.centerView === "space" && "Space"}
           {app.centerView === "tags" && "Tags"}
           {app.centerView === "lexicon" && "Lexicon"}
+          {app.centerView === "knowledge" && "My Knowledge"}
+          {app.centerView === "highlights" && "Highlights"}
           {app.centerView === "about" && "Library"}
         </div>
 
@@ -138,6 +153,7 @@ export function CenterWorkspace({
               olTokens={app.olChapterTokens}
               translationAnnotations={app.translationAnnotations}
               selection={app.selection}
+              highlightByVerse={highlightByVerse}
               settings={settings}
               scrollToVerseKey={app.scrollToVerseKey}
               onScrollDone={() => app.setScrollToVerseKey(null)}
@@ -158,20 +174,33 @@ export function CenterWorkspace({
                 app.activeSpaceId ? () => void app.openAddToExistingPassage() : undefined
               }
               onDragStart={app.startDragSelection}
+              onHighlight={(color) => void app.highlightSelection(color)}
+              onRemoveHighlight={() => void app.removeHighlightFromSelection()}
             />
           </>
         )}
 
         {!app.loading && app.centerView === "lexicon" && (
           <LexiconWorkspace
+            initialQuery={researchTabs.lexiconStateRef.current.query}
+            initialSelectedStrong={researchTabs.lexiconStateRef.current.selectedStrong}
+            onSessionChange={(s) => researchTabs.registerLexiconState(s)}
             onOpenOccurrence={(_editionId, osisId, chapter, verse) => {
               void app.navigateTo(osisId, chapter, verse);
-              app.setCenterView("scripture");
+              void researchTabs.openOrActivate("scripture");
             }}
             onAddToSpace={(strong, lemma, language, label) =>
               void app.addLexicalToSpace(strong, lemma, language, label)
             }
           />
+        )}
+
+        {!app.loading && app.centerView === "knowledge" && (
+          <KnowledgeWorkspace app={app} tabs={researchTabs} />
+        )}
+
+        {!app.loading && app.centerView === "highlights" && (
+          <HighlightsWorkspace app={app} tabs={researchTabs} />
         )}
 
         {!app.loading && app.centerView === "space" && <SpaceWorkspace app={app} />}
@@ -196,6 +225,7 @@ export function CenterWorkspace({
         {!app.loading && app.centerView === "about" && (
           <AboutPanel
             init={app.init}
+            spaces={app.spaces}
             annotationOp={annotationOp}
             onAnnotationsChanged={() =>
               void app.refreshEditionStrongAvailability({ reloadChapter: false })
@@ -429,6 +459,8 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
           app.activeSpaceId ? () => void app.openAddToExistingPassage() : undefined
         }
         onDragStart={app.startDragSelection}
+        onHighlight={(color) => void app.highlightSelection(color)}
+        onRemoveHighlight={() => void app.removeHighlightFromSelection()}
       />
     </>
   );

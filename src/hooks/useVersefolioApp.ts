@@ -26,6 +26,7 @@ import type {
   SpaceSummary,
   TagInfo,
   VerseDetail,
+  VerseHighlight,
 } from "../types";
 import { DND_MIME, verseKey } from "../types";
 
@@ -63,6 +64,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const [osisId, setOsisId] = useState("John");
   const [chapter, setChapter] = useState(3);
   const [chapterVerses, setChapterVerses] = useState<VerseDetail[]>([]);
+  const [chapterHighlights, setChapterHighlights] = useState<VerseHighlight[]>([]);
   const [olChapterTokens, setOlChapterTokens] = useState<OlToken[]>([]);
   const [translationAnnotations, setTranslationAnnotations] = useState<
     import("../types").TranslationWordAnnotation[]
@@ -203,6 +205,11 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     }
     const key = `last_read:${ed}`;
     void api.settingsSet(key, JSON.stringify({ osis_id: book, chapter: ch }));
+    try {
+      setChapterHighlights(await api.highlightsForChapter(ed, book, ch));
+    } catch {
+      setChapterHighlights([]);
+    }
     return verses;
   }, []);
 
@@ -270,7 +277,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
         ev.preventDefault();
         searchRef.current?.focus();
-        setCenterView("search");
+        return;
       }
     };
     window.addEventListener("keydown", onKey);
@@ -997,6 +1004,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     if (inspector.type === "item" && inspector.item.id === itemId) {
       setInspector({ type: "item", item: updated });
     }
+    void api.knowledgeTouchItem(itemId).catch(() => undefined);
     return updated;
   };
 
@@ -1077,6 +1085,32 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     onTokenClick(hit);
   };
 
+  const highlightSelection = async (color: string) => {
+    if (selectedRefs.length === 0) return;
+    const verses = [...new Set(selectedRefs.map((r) => r.verse))].sort((a, b) => a - b);
+    try {
+      await api.highlightsUpsert(editionId, osisId, chapter, verses, color);
+      setChapterHighlights(await api.highlightsForChapter(editionId, osisId, chapter));
+      clearSelection();
+      setToast({ kind: "message", text: "Highlight saved.", tone: "success" });
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const removeHighlightFromSelection = async () => {
+    if (selectedRefs.length === 0) return;
+    const verses = [...new Set(selectedRefs.map((r) => r.verse))];
+    try {
+      await api.highlightsRemove(editionId, osisId, chapter, verses);
+      setChapterHighlights(await api.highlightsForChapter(editionId, osisId, chapter));
+      clearSelection();
+      setToast({ kind: "message", text: "Highlight removed.", tone: "success" });
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
   const openCaptureInReader = async (item: SpaceItemDetail) => {
     if (item.item_kind === "lexical") {
       setCenterView("lexicon");
@@ -1104,13 +1138,18 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     centerView,
     setCenterView,
     editionId,
+    setEditionId,
     changeEdition,
     books,
     bookLabel,
     currentBookName,
     osisId,
+    setOsisId,
     chapter,
+    setChapter,
     chapterVerses,
+    chapterHighlights,
+    setChapterHighlights,
     olChapterTokens,
     translationAnnotations,
     editionStrongAvailable,
@@ -1119,6 +1158,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     searchResults,
     searchTotal,
     searchOffset,
+    setSearchOffset,
     searchSuggestions,
     suggestIndex,
     setSuggestIndex,
@@ -1216,6 +1256,8 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     navigateTo,
     stepChapter,
     copySelection,
+    highlightSelection,
+    removeHighlightFromSelection,
     captureVersesToSpace,
     passageCapturePrompt,
     setPassageCapturePrompt,

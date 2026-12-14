@@ -1,4 +1,6 @@
-import { Copy, FolderPlus, X } from "lucide-react";
+import { Copy, FolderPlus, Highlighter, X } from "lucide-react";
+import { useState } from "react";
+import { HIGHLIGHT_COLORS } from "../../types";
 import { Button } from "../ui";
 
 export function SelectionToolbar({
@@ -9,6 +11,8 @@ export function SelectionToolbar({
   onAddToSpace,
   onAddToExisting,
   onDragStart,
+  onHighlight,
+  onRemoveHighlight,
 }: {
   count: number;
   label: string;
@@ -17,7 +21,10 @@ export function SelectionToolbar({
   onAddToSpace: () => void;
   onAddToExisting?: () => void;
   onDragStart: (e: React.DragEvent) => void;
+  onHighlight?: (color: string) => void;
+  onRemoveHighlight?: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   if (count === 0) return null;
   return (
     <div className="selection-toolbar" role="toolbar" aria-label="Selection actions">
@@ -32,6 +39,55 @@ export function SelectionToolbar({
         <Button variant="ghost" size="sm" onClick={onAddToExisting}>
           Add to existing passage
         </Button>
+      )}
+      {onHighlight && (
+        <div className="selection-toolbar__highlight-menu">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <Highlighter size={14} />
+            Highlight
+          </Button>
+          {menuOpen && (
+            <ul className="selection-toolbar__highlight-popover" role="menu">
+              {HIGHLIGHT_COLORS.map((color) => (
+                <li key={color} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`highlight-menu-item highlight-menu-item--${color}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onHighlight(color);
+                    }}
+                  >
+                    <span className={`highlight-swatch highlight-swatch--${color}`} aria-hidden />
+                    {color}
+                  </button>
+                </li>
+              ))}
+              {onRemoveHighlight && (
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="highlight-menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRemoveHighlight();
+                    }}
+                  >
+                    Remove highlight
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
       )}
       <Button
         variant="ghost"

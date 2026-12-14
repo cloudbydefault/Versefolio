@@ -70,10 +70,9 @@ impl AppState {
         if get_setting(&workspace, "default_edition_id")?.is_none() {
             set_setting(&workspace, "default_edition_id", "BSB")?;
         }
-
         let app_version = app.package_info().version.to_string();
 
-        Ok(Self {
+        let state = Self {
             scripture: Mutex::new(scripture),
             workspace: Mutex::new(workspace),
             scripture_path,
@@ -84,7 +83,9 @@ impl AppState {
             bundled_content_fingerprint,
             app_version,
             diagnostics_cache: Arc::new(DiagnosticsCache::new()),
-        })
+        };
+        let _ = crate::commands::workspace_phase_c::maybe_rebuild_knowledge(&state);
+        Ok(state)
     }
 
     /// After worker-thread annotation DB mutations, refresh the UI connection and caches.

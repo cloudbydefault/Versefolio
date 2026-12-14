@@ -8,7 +8,7 @@ use rusqlite::{params, Connection};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-pub const WORKSPACE_SCHEMA_VERSION: i64 = 3;
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 4;
 
 pub fn read_workspace_schema_version(conn: &Connection) -> i64 {
     conn.query_row(
@@ -171,6 +171,69 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
             [],
         )?;
     }
+    let ver = read_workspace_schema_version(conn);
+    if ver < 4 {
+        if let Some(path) = conn.path() {
+            let path = std::path::Path::new(path);
+            if !path.as_os_str().is_empty() && path.exists() {
+                let _ = backup_workspace_db(path);
+            }
+        }
+        migrate_workspace_v4(conn)?;
+        conn.execute(
+            "UPDATE schema_meta SET value='4' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn migrate_workspace_v4(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS verse_highlights (
+            id TEXT PRIMARY KEY,
+            edition_id TEXT NOT NULL,
+            osis_id TEXT NOT NULL,
+            chapter INTEGER NOT NULL,
+            verse INTEGER NOT NULL,
+            color TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (edition_id, osis_id, chapter, verse)
+        );
+        CREATE INDEX IF NOT EXISTS idx_verse_highlights_ref
+            ON verse_highlights(edition_id, osis_id, chapter, verse);
+        CREATE TABLE IF NOT EXISTS workspace_knowledge_docs (
+            doc_key TEXT PRIMARY KEY,
+            doc_type TEXT NOT NULL,
+            space_id TEXT,
+            item_id TEXT,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            tags TEXT NOT NULL DEFAULT '',
+            ref_label TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS workspace_knowledge_fts USING fts5(
+            doc_key UNINDEXED,
+            doc_type UNINDEXED,
+            space_id UNINDEXED,
+            item_id UNINDEXED,
+            title,
+            body,
+            tags,
+            ref_label,
+            content='workspace_knowledge_docs',
+            content_rowid='rowid',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        ",
+    )?;
+    conn.execute(
+        "INSERT INTO workspace_knowledge_fts(workspace_knowledge_fts) VALUES('rebuild')",
+        [],
+    )?;
     Ok(())
 }
 

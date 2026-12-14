@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Brain,
   ChevronDown,
   ChevronRight,
   FolderKanban,
@@ -13,7 +14,7 @@ import { ItemContextMenu } from "../spaces/ItemContextMenu";
 import { DeleteSpaceDialog } from "../spaces/DeleteSpaceDialog";
 import { useTheme } from "../../hooks/useTheme";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
-import type { SpaceSummary } from "../../types";
+import type { CenterView, SpaceSummary } from "../../types";
 import { Button } from "../ui";
 import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { operationKindLabel } from "../../hooks/useAnnotationOperation";
@@ -27,9 +28,13 @@ type App = ReturnType<typeof useVersefolioApp>;
 export function Sidebar({
   app,
   annotationOp,
+  onNavigate,
+  onOpenSpace,
 }: {
   app: App;
   annotationOp: AnnotationOperationApi;
+  onNavigate: (view: CenterView) => void;
+  onOpenSpace: (spaceId: string) => void;
 }) {
   const { progress, running } = annotationOp;
   const sidebarOp =
@@ -55,25 +60,31 @@ export function Sidebar({
             icon={<Search size={16} />}
             label="Search"
             current={app.centerView === "search"}
-            onClick={() => app.setCenterView("search")}
+            onClick={() => onNavigate("search")}
           />
           <SidebarLink
             icon={<BookOpen size={16} />}
             label="Scripture"
             current={app.centerView === "scripture"}
-            onClick={() => app.setCenterView("scripture")}
+            onClick={() => onNavigate("scripture")}
           />
           <SidebarLink
             icon={<BookOpen size={16} />}
             label="Lexicon"
             current={app.centerView === "lexicon"}
-            onClick={() => app.setCenterView("lexicon")}
+            onClick={() => onNavigate("lexicon")}
+          />
+          <SidebarLink
+            icon={<Brain size={16} />}
+            label="My Knowledge"
+            current={app.centerView === "knowledge"}
+            onClick={() => onNavigate("knowledge")}
           />
           <SidebarLink
             icon={<Tags size={16} />}
             label="All tags"
             current={app.centerView === "tags"}
-            onClick={() => app.setCenterView("tags")}
+            onClick={() => onNavigate("tags")}
           />
         </nav>
 
@@ -102,7 +113,7 @@ export function Sidebar({
                 <Plus size={14} />
                 New Space
               </Button>
-              <SpacesTree app={app} scrollRef={scrollRef} />
+              <SpacesTree app={app} scrollRef={scrollRef} onOpenSpace={onOpenSpace} />
             </div>
           )}
         </div>
@@ -116,7 +127,7 @@ export function Sidebar({
 
       <LibraryFooter
         init={app.init}
-        onAbout={() => app.setCenterView("about")}
+        onAbout={() => onNavigate("about")}
         theme={theme}
         onThemeChange={setTheme}
       />
@@ -132,7 +143,7 @@ export function Sidebar({
           }}
           onOpen={() => {
             const s = (ctx ?? app.spaceContextMenu)!.space;
-            void app.selectSpace(s.id);
+            void onOpenSpace(s.id);
             setCtx(null);
             app.setSpaceContextMenu(null);
           }}

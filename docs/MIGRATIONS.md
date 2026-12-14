@@ -12,6 +12,18 @@
 - `space_items.capture_key` prevents duplicate identical captures within a Space.
 - Foreign keys enabled; `ON DELETE CASCADE` for Space-owned rows.
 
+### workspace.sqlite — version 3 (Milestone 0.3 Phase B)
+
+- Nested Spaces (`parent_id`, `sort_order`, metadata), standalone notes (`item_kind = note`), `space_note_refs`.
+- Pre-migration file backup when upgrading a live workspace.
+
+### workspace.sqlite — version 4 (Milestone 0.3 Phase C)
+
+- `verse_highlights` — edition-scoped verse highlights (personal, not captures).
+- `workspace_knowledge_docs` + FTS5 `workspace_knowledge_fts` — offline personal knowledge search (separate from scripture FTS).
+- Research session JSON stored in `settings` (`research_session_v1`).
+- Pre-migration backup on v3 → v4; knowledge index rebuilt after restore or when empty.
+
 Upgrades must never drop user workspace data. Corpus may be rebuilt or re-imported without touching `workspace.sqlite`.
 
 ## Corpus replacement (0.1B+)

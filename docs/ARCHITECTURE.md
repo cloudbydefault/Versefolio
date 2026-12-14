@@ -24,7 +24,9 @@
 | API | `src/api/client.ts` | Tauri command bridge |
 | Commands | `src-tauri/src/commands/` | Narrow IPC surface |
 | Corpus DB | `src-tauri/src/db/scripture.rs` | Editions, verses, FTS5, paginated search |
-| Workspace DB | `src-tauri/src/db/workspace.rs` | Spaces, captures, tags, settings |
+| Workspace DB | `src-tauri/src/db/workspace.rs` | Spaces, captures, tags, settings (schema v4: highlights) |
+| Personal knowledge | `src-tauri/src/db/workspace_knowledge.rs` | FTS5 index over notes/Spaces/captures (not scripture FTS) |
+| Phase C IPC | `src-tauri/src/commands/workspace_phase_c.rs` | Highlights, knowledge search, export, related studies |
 | Reference | `src-tauri/src/reference/` | OSIS-oriented parsing and aliases |
 | Search | `src-tauri/src/search/` | Query parse, engine, fuzzy suggest |
 | Import | `src-tauri/src/import/` | USFM parse/strip, build, validate, lexical extract |

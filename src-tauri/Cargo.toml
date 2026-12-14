@@ -1,6 +1,6 @@
 [package]
 name = "versefolio"
-version = "0.2.2-beta.1"
+version = "0.3.0-beta.1"
 description = "Versefolio — Scripture Research & Study Workspace"
 authors = ["Versefolio Contributors"]
 edition = "2021"

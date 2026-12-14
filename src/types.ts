@@ -1,7 +1,139 @@
 export type ThemeMode = "system" | "light" | "dark";
 
 /** Primary center workspace modes */
-export type CenterView = "search" | "scripture" | "tags" | "about" | "space" | "lexicon";
+export type CenterView =
+  | "search"
+  | "scripture"
+  | "tags"
+  | "about"
+  | "space"
+  | "lexicon"
+  | "knowledge"
+  | "highlights";
+
+export type ResearchTabKind = "scripture" | "search" | "lexicon" | "space" | "knowledge" | "highlights";
+
+export const HIGHLIGHT_COLORS = ["gold", "blue", "sage", "rose", "lavender"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export interface VerseHighlight {
+  id: string;
+  edition_id: string;
+  osis_id: string;
+  chapter: number;
+  verse: number;
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeSearchHit {
+  doc_key: string;
+  doc_type: string;
+  space_id: string | null;
+  item_id: string | null;
+  title: string;
+  snippet: string;
+  ref_label: string;
+  updated_at: string;
+  score: number;
+}
+
+export interface KnowledgeObjectPick {
+  doc_key: string;
+  object_kind: string;
+  title: string;
+  space_id: string | null;
+  item_id: string | null;
+  ref_label: string;
+}
+
+export interface RelatedStudyItem {
+  kind: string;
+  title: string;
+  space_id: string | null;
+  item_id: string | null;
+  highlight_id: string | null;
+  edition_id: string | null;
+  osis_id: string | null;
+  chapter: number | null;
+  verse: number | null;
+  strong_id: string | null;
+  deleted: boolean;
+}
+
+export interface WorkspaceExportPreview {
+  destination: string;
+  space_count: number;
+  note_count: number;
+  passage_count: number;
+  lexical_count: number;
+  highlight_count: number;
+  expected_files: number;
+}
+
+export interface WorkspaceExportResult {
+  destination: string;
+  files_written: number;
+  warnings: string[];
+}
+
+export interface ResearchTabLexiconState {
+  query: string;
+  selectedStrong: string | null;
+}
+
+export interface ResearchTabKnowledgeState {
+  query: string;
+  docTypes: string[];
+  sort: "relevance" | "modified";
+  spaceId: string | null;
+}
+
+export interface ResearchTabHighlightsState {
+  colorFilter: string;
+  query: string;
+}
+
+export interface ResearchTabSpaceState {
+  spaceId: string | null;
+  editingNoteId: string | null;
+  itemFilter: "all" | "passage" | "lexical" | "note";
+  searchQuery: string;
+}
+
+export interface ResearchTabSearchState {
+  query: string;
+  testament: "" | "OT" | "NT";
+  sort: "relevance" | "canonical";
+  offset: number;
+  editionId: string;
+}
+
+export interface ResearchTabScriptureState {
+  editionId: string;
+  osisId: string;
+  chapter: number;
+}
+
+export interface ResearchTab {
+  id: string;
+  kind: ResearchTabKind;
+  title: string;
+  scripture?: ResearchTabScriptureState;
+  search?: ResearchTabSearchState;
+  lexicon?: ResearchTabLexiconState;
+  space?: ResearchTabSpaceState;
+  knowledge?: ResearchTabKnowledgeState;
+  highlights?: ResearchTabHighlightsState;
+}
+
+export interface ResearchSessionV1 {
+  version: 1;
+  tabs: ResearchTab[];
+  activeTabId: string;
+  closedTabs: ResearchTab[];
+}
 
 export interface LexiconEntry {
   strong_extended: string;

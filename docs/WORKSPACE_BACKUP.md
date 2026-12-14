@@ -5,7 +5,8 @@
 `workspace.sqlite` backup via SQLite online backup API:
 
 - Spaces (hierarchy), captures, standalone notes, tags, ordering
-- Workspace `settings` (including UI prefs merged at backup time: theme, reading settings, search history, inspector state)
+- Verse **highlights** and personal knowledge FTS content (schema v4)
+- Workspace `settings` (including research tab session, theme, reading settings, search history, inspector state)
 
 ## What is excluded
 
@@ -24,5 +25,6 @@
 2. Confirm in UI
 3. Safety copy `workspace.pre-restore-<timestamp>.sqlite` beside app data
 4. Replace workspace and reload connection
+5. Rebuild **My Knowledge** search index from restored rows (automatic)
 
 Failed restore: safety copy remains for manual recovery.

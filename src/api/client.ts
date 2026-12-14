@@ -25,7 +25,13 @@ import type {
   TranslationAnnotationValidation,
   TranslationWordAnnotation,
   VerseDetail,
+  VerseHighlight,
   VerseRef,
+  KnowledgeSearchHit,
+  KnowledgeObjectPick,
+  RelatedStudyItem,
+  WorkspaceExportPreview,
+  WorkspaceExportResult,
 } from "../types";
 
 export const api = {
@@ -278,4 +284,77 @@ export const api = {
   settingsGet: (key: string) => invoke<string | null>("settings_get", { key }),
   settingsSet: (key: string, value: string) =>
     invoke<void>("settings_set", { key, value }),
+  highlightsUpsert: (
+    editionId: string,
+    osisId: string,
+    chapter: number,
+    verses: number[],
+    color: string,
+  ) =>
+    invoke<VerseHighlight[]>("highlights_upsert", {
+      editionId,
+      osisId,
+      chapter,
+      verses,
+      color,
+    }),
+  highlightsRemove: (editionId: string, osisId: string, chapter: number, verses: number[]) =>
+    invoke<number>("highlights_remove", { editionId, osisId, chapter, verses }),
+  highlightsList: (editionId?: string, color?: string, limit?: number) =>
+    invoke<VerseHighlight[]>("highlights_list", {
+      editionId: editionId ?? null,
+      color: color ?? null,
+      limit: limit ?? 200,
+    }),
+  highlightsForChapter: (editionId: string, osisId: string, chapter: number) =>
+    invoke<VerseHighlight[]>("highlights_for_chapter_cmd", { editionId, osisId, chapter }),
+  highlightsSetColor: (highlightId: string, color: string) =>
+    invoke<VerseHighlight>("highlights_set_color", { highlightId, color }),
+  knowledgeSearch: (
+    query: string,
+    opts?: {
+      spaceId?: string;
+      docTypes?: string[];
+      sort?: string;
+      limit?: number;
+    },
+  ) =>
+    invoke<KnowledgeSearchHit[]>("knowledge_search", {
+      query,
+      spaceId: opts?.spaceId ?? null,
+      docTypes: opts?.docTypes ?? null,
+      sort: opts?.sort ?? null,
+      limit: opts?.limit ?? 50,
+    }),
+  knowledgePickObjects: (query: string, limit?: number) =>
+    invoke<KnowledgeObjectPick[]>("knowledge_pick_objects", { query, limit: limit ?? 30 }),
+  knowledgeTouchItem: (itemId: string) => invoke<void>("knowledge_touch_item", { itemId }),
+  knowledgeTouchSpace: (spaceId: string) => invoke<void>("knowledge_touch_space", { spaceId }),
+  relatedStudiesVerse: (editionId: string, osisId: string, chapter: number, verse: number) =>
+    invoke<RelatedStudyItem[]>("related_studies_verse", {
+      editionId,
+      osisId,
+      chapter,
+      verse,
+    }),
+  relatedStudiesStrong: (strongId: string) =>
+    invoke<RelatedStudyItem[]>("related_studies_strong", { strongId }),
+  backlinksForNote: (noteItemId: string) =>
+    invoke<RelatedStudyItem[]>("backlinks_for_note_cmd", { noteItemId }),
+  workspaceExportPreview: (
+    destination: string,
+    spaceId?: string,
+    includeDescendants?: boolean,
+  ) =>
+    invoke<WorkspaceExportPreview>("workspace_export_preview_cmd", {
+      destination,
+      spaceId: spaceId ?? null,
+      includeDescendants: includeDescendants ?? null,
+    }),
+  workspaceExportRun: (destination: string, spaceId?: string, includeDescendants?: boolean) =>
+    invoke<WorkspaceExportResult>("workspace_export_run", {
+      destination,
+      spaceId: spaceId ?? null,
+      includeDescendants: includeDescendants ?? null,
+    }),
 };

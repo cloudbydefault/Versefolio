@@ -2,8 +2,8 @@
 
 **Branch:** `feature/full-corpus-search`  
 **Phase A:** accepted (manual GUI)  
-**Phase B:** completion checkpoint — hierarchical Spaces, safe delete/reorder, notes, backup + UI refresh  
-**Phase C:** not started (requires explicit approval)
+**Phase B:** accepted (manual GUI)  
+**Phase C:** engineering complete — `0.3.0-beta.1` target; manual acceptance pending
 
 ## Phase B — Advanced Spaces (engineering)
 
@@ -24,10 +24,27 @@
 
 - `docs/SPACES.md`, `docs/NOTES.md`, `docs/WORKSPACE_BACKUP.md`
 
-### Manual acceptance (user)
+## Phase C — Personal knowledge library
 
-See checklist in Phase B delivery — not claimed by engineering.
+### Workspace schema v4
 
-## Phase C — Preview
+- `verse_highlights`, `workspace_knowledge_docs` + FTS5 knowledge index
+- Migration v3 → v4 with pre-upgrade workspace backup
+- Tests: `src-tauri/tests/workspace_phase_c.rs`
 
-Research tabs, global knowledge search, backlinks, Obsidian export — blocked on Phase B review.
+### UI
+
+- **Research tab bar** (persisted `research_session_v1`): Scripture, Search, Lexicon, Space, Knowledge, Highlights
+- **My Knowledge** sidebar search across notes, Spaces, captures, tags, highlights
+- **Highlights** palette + Scripture reader styling; selection toolbar Highlight menu
+- **Related studies** in inspector (verse, Strong, note backlinks)
+- **Library** → Markdown/Obsidian export dialog
+
+### Docs (stubs)
+
+- `docs/RESEARCH_TABS.md`, `docs/KNOWLEDGE_SEARCH.md`, `docs/LINKS_AND_BACKLINKS.md`, `docs/HIGHLIGHTS.md`, `docs/OBSIDIAN_EXPORT.md`, `docs/MANUAL-ACCEPTANCE-0.3C.md`
+
+### Packaging (C8)
+
+- `npm run package:app` verifies bundled corpus exists, builds frontend, runs `tauri build` without corpus rebuild
+- `tauri.conf.json` `beforeBuildCommand` is `npm run build` only

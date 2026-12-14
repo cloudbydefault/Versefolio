@@ -29,6 +29,7 @@ export function OlScriptureReader({
   olTokens,
   translationAnnotations,
   selection,
+  highlightByVerse,
   settings,
   scrollToVerseKey,
   onScrollDone,
@@ -43,6 +44,7 @@ export function OlScriptureReader({
   olTokens: OlToken[];
   translationAnnotations: TranslationWordAnnotation[];
   selection: Set<string>;
+  highlightByVerse?: Map<number, string>;
   settings: ReadingSettings;
   scrollToVerseKey?: string | null;
   onScrollDone?: () => void;
@@ -109,12 +111,19 @@ export function OlScriptureReader({
           const trDir = detectScriptDirection(v.display_text);
           const olDir =
             tokens[0]?.language === "heb" || tokens[0]?.language === "arc" ? "rtl" : "ltr";
+          const hlColor = highlightByVerse?.get(v.verse);
 
           return (
             <div
               key={key}
               data-verse-key={key}
-              className={`verse-line ${selection.has(key) ? "verse-line--selected" : ""}`}
+              className={[
+                "verse-line",
+                selection.has(key) ? "verse-line--selected" : "",
+                hlColor ? `verse-line--highlight verse-line--highlight-${hlColor}` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               style={{ marginBottom: `${settings.verseSpacing}em` }}
             >
               <button

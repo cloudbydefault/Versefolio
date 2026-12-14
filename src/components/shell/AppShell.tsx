@@ -6,7 +6,9 @@ import {
 } from "react-resizable-panels";
 import { useEffect, useRef, useState } from "react";
 import { useAnnotationOperation } from "../../hooks/useAnnotationOperation";
+import { useResearchTabs } from "../../hooks/useResearchTabs";
 import { useVersefolioApp } from "../../hooks/useVersefolioApp";
+import { ResearchTabBar } from "./ResearchTabBar";
 import { Button } from "../ui";
 import { CenterWorkspace } from "./CenterWorkspace";
 import { PassageCaptureDialog } from "../reader/PassageCaptureDialog";
@@ -33,6 +35,7 @@ export function AppShell() {
 
   const annotationOp = useAnnotationOperation();
   const app = useVersefolioApp({ onExpandInspector: expandInspector });
+  const researchTabs = useResearchTabs(app);
 
   useEffect(() => {
     if (inspectorCollapsed) inspectorRef.current?.collapse();
@@ -69,11 +72,19 @@ export function AppShell() {
         autoSaveId="versefolio-layout-v1"
       >
         <Panel defaultSize={18} minSize={15} maxSize={28}>
-          <Sidebar app={app} annotationOp={annotationOp} />
+          <Sidebar
+            app={app}
+            annotationOp={annotationOp}
+            onNavigate={(view) => void researchTabs.navigateCenter(view)}
+            onOpenSpace={(spaceId) => void researchTabs.openSpaceTab(spaceId)}
+          />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel minSize={42} defaultSize={58}>
-          <CenterWorkspace app={app} annotationOp={annotationOp} />
+          <div className="center-panel">
+            <ResearchTabBar tabs={researchTabs} />
+            <CenterWorkspace app={app} annotationOp={annotationOp} researchTabs={researchTabs} />
+          </div>
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel
@@ -92,7 +103,7 @@ export function AppShell() {
             localStorage.setItem("vf-inspector-collapsed", "0");
           }}
         >
-          <StudyInspector app={app} onCollapse={collapseInspector} />
+          <StudyInspector app={app} researchTabs={researchTabs} onCollapse={collapseInspector} />
         </Panel>
       </PanelGroup>
 
