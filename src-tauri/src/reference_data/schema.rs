@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const REFERENCE_SCHEMA_VERSION: i64 = 1;
+pub const REFERENCE_SCHEMA_VERSION: i64 = 2;
 
 pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
@@ -178,10 +178,61 @@ pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
         )
         .unwrap_or(0);
     if ver < REFERENCE_SCHEMA_VERSION {
+        reference_migrate_v2(conn)?;
         conn.execute(
             "UPDATE schema_meta SET value=?1 WHERE key='reference_schema_version'",
             [REFERENCE_SCHEMA_VERSION.to_string()],
         )?;
+    }
+    Ok(())
+}
+
+fn reference_migrate_v2(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS entity_crosswalk (
+            id INTEGER PRIMARY KEY,
+            left_dataset TEXT NOT NULL,
+            left_entity_id TEXT NOT NULL,
+            right_dataset TEXT NOT NULL,
+            right_entity_id TEXT NOT NULL,
+            match_kind TEXT NOT NULL,
+            status TEXT NOT NULL,
+            note TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_crosswalk_left ON entity_crosswalk(left_dataset, left_entity_id);
+        CREATE INDEX IF NOT EXISTS idx_crosswalk_right ON entity_crosswalk(right_dataset, right_entity_id);
+        ",
+    )?;
+    for (table, cols) in [
+        (
+            "biblical_people",
+            "tipnr_unique_name TEXT, u_strong TEXT, original_forms TEXT, strong_ids TEXT",
+        ),
+        (
+            "biblical_places",
+            "tipnr_unique_name TEXT, u_strong TEXT, original_forms TEXT, strong_ids TEXT",
+        ),
+    ] {
+        for col in cols.split(", ") {
+            let name = col.split_whitespace().next().unwrap_or("");
+            let exists: bool = conn
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name=?1"
+                    ),
+                    [name],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap_or(0)
+                != 0;
+            if !exists {
+                conn.execute(
+                    &format!("ALTER TABLE {table} ADD COLUMN {col}"),
+                    [],
+                )?;
+            }
+        }
     }
     Ok(())
 }

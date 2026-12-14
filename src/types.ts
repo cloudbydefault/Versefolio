@@ -140,6 +140,7 @@ export interface ReferencePlaceMapPoint {
   display_name: string;
   latitude: number;
   longitude: number;
+  confidence?: number | null;
 }
 
 export interface ReferenceHistoricalPeriod {
@@ -147,6 +148,20 @@ export interface ReferenceHistoricalPeriod {
   label: string;
   sort_order: number;
   description?: string | null;
+}
+
+export interface ReferenceEntityBreakdown {
+  theographic_unique_people: number;
+  theographic_people_groups: number;
+  theographic_events: number;
+  theographic_places: number;
+  tipnr_people: number;
+  tipnr_places: number;
+  person_aliases: number;
+  person_scripture_associations: number;
+  place_scripture_associations: number;
+  event_scripture_associations: number;
+  entity_crosswalk_rows: number;
 }
 
 export interface ReferenceDiagnostics {
@@ -157,6 +172,7 @@ export interface ReferenceDiagnostics {
   biblical_places: number;
   biblical_events: number;
   scripture_entity_refs: number;
+  entity_breakdown: ReferenceEntityBreakdown;
   source_datasets: { id: string; license: string; attribution: string; imported_row_count?: number | null }[];
 }
 

@@ -1,8 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::reference_data::openbible::parse_openbible_ref;
 use rusqlite::{params, Connection};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
 
@@ -15,9 +13,12 @@ fn norm(s: &str) -> String {
 
 pub struct TheoImportStats {
     pub people: u64,
+    pub people_groups: u64,
     pub places: u64,
     pub events: u64,
-    pub refs: u64,
+    pub person_verse_refs: u64,
+    pub place_verse_refs: u64,
+    pub event_verse_refs: u64,
 }
 
 pub fn import_theographic(conn: &Connection, csv_dir: &Path) -> AppResult<TheoImportStats> {
@@ -26,11 +27,17 @@ pub fn import_theographic(conn: &Connection, csv_dir: &Path) -> AppResult<TheoIm
     let events_path = csv_dir.join("Events.csv");
     let mut stats = TheoImportStats {
         people: 0,
+        people_groups: 0,
         places: 0,
         events: 0,
-        refs: 0,
+        person_verse_refs: 0,
+        place_verse_refs: 0,
+        event_verse_refs: 0,
     };
-    conn.execute("DELETE FROM biblical_people WHERE source_dataset='theographic'", [])?;
+    conn.execute(
+        "DELETE FROM biblical_people WHERE source_dataset='theographic'",
+        [],
+    )?;
     conn.execute("DELETE FROM biblical_places WHERE source_dataset='theographic'", [])?;
     conn.execute("DELETE FROM biblical_events WHERE source_dataset='theographic'", [])?;
     conn.execute(
@@ -38,16 +45,27 @@ pub fn import_theographic(conn: &Connection, csv_dir: &Path) -> AppResult<TheoIm
         [],
     )?;
 
-    stats.people = import_people_csv(conn, &people_path)?;
-    stats.places = import_places_csv(conn, &places_path)?;
-    stats.events = import_events_csv(conn, &events_path)?;
+    let (people, person_refs) = import_people_csv(conn, &people_path)?;
+    stats.people = people;
+    stats.person_verse_refs = person_refs;
+    let groups_path = csv_dir.join("PeopleGroups.csv");
+    if groups_path.is_file() {
+        stats.people_groups = import_people_groups_csv(conn, &groups_path)?;
+    }
+    let (places, place_refs) = import_places_csv(conn, &places_path)?;
+    stats.places = places;
+    stats.place_verse_refs = place_refs;
+    let (events, event_refs) = import_events_csv(conn, &events_path)?;
+    stats.events = events;
+    stats.event_verse_refs = event_refs;
     Ok(stats)
 }
 
-fn import_people_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
+fn import_people_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
     let mut rdr = csv::Reader::from_path(path).map_err(|e| AppError::msg(e.to_string()))?;
     let tx = conn.unchecked_transaction()?;
-    let mut n = 0u64;
+    let mut people = 0u64;
+    let mut refs = 0u64;
     for result in rdr.records() {
         let rec = result.map_err(|e| AppError::msg(e.to_string()))?;
         let person_id = rec.get(1).unwrap_or("").trim();
@@ -99,7 +117,56 @@ fn import_people_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
             }
         }
         if let Some(verses) = rec.get(23) {
-            n += insert_verse_refs(&tx, "person", &id, verses)? as u64;
+            refs += insert_verse_refs(&tx, "person", &id, verses)? as u64;
+        }
+        people += 1;
+    }
+    tx.commit()?;
+    Ok((people, refs))
+}
+
+fn import_people_groups_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
+    let mut rdr = csv::Reader::from_path(path).map_err(|e| AppError::msg(e.to_string()))?;
+    let tx = conn.unchecked_transaction()?;
+    let mut n = 0u64;
+    for result in rdr.records() {
+        let rec = result.map_err(|e| AppError::msg(e.to_string()))?;
+        let group_name = rec.get(0).unwrap_or("").trim();
+        if group_name.is_empty() {
+            continue;
+        }
+        let slug: String = group_name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let id = format!("theo_group:{slug}");
+        let member_count = rec
+            .get(1)
+            .unwrap_or("")
+            .split(',')
+            .filter(|s| !s.trim().is_empty())
+            .count();
+        let desc = format!(
+            "Theographic people group; {member_count} member person IDs in source CSV."
+        );
+        tx.execute(
+            "INSERT OR REPLACE INTO biblical_people (
+                id, source_dataset, source_person_id, display_name, name_sort, entity_kind,
+                gender, birth_year, death_year, birth_precision, death_precision, description
+             ) VALUES (?1,'theographic',?2,?3,?4,'people_group',NULL,NULL,NULL,NULL,NULL,?5)",
+            params![id, slug, group_name, norm(group_name), desc],
+        )?;
+        if let Some(verses) = rec.get(3) {
+            let v = verses.trim();
+            if v.contains('.') {
+                insert_verse_refs(&tx, "person", &id, v)?;
+            }
         }
         n += 1;
     }
@@ -107,10 +174,11 @@ fn import_people_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
     Ok(n)
 }
 
-fn import_places_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
+fn import_places_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
     let mut rdr = csv::Reader::from_path(path).map_err(|e| AppError::msg(e.to_string()))?;
     let tx = conn.unchecked_transaction()?;
-    let mut n = 0u64;
+    let mut places = 0u64;
+    let mut refs = 0u64;
     for result in rdr.records() {
         let rec = result.map_err(|e| AppError::msg(e.to_string()))?;
         let place_id = rec.get(3).unwrap_or("").trim();
@@ -147,18 +215,19 @@ fn import_places_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
             }
         }
         if let Some(verses) = rec.get(14) {
-            insert_verse_refs(&tx, "place", &id, verses)?;
+            refs += insert_verse_refs(&tx, "place", &id, verses)? as u64;
         }
-        n += 1;
+        places += 1;
     }
     tx.commit()?;
-    Ok(n)
+    Ok((places, refs))
 }
 
-fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
+fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
     let mut rdr = csv::Reader::from_path(path).map_err(|e| AppError::msg(e.to_string()))?;
     let tx = conn.unchecked_transaction()?;
-    let mut n = 0u64;
+    let mut events = 0u64;
+    let mut refs = 0u64;
     for result in rdr.records() {
         let rec = result.map_err(|e| AppError::msg(e.to_string()))?;
         let event_id = rec.get(1).unwrap_or("").trim();
@@ -187,12 +256,12 @@ fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<u64> {
             ],
         )?;
         if let Some(verses) = rec.get(8) {
-            insert_verse_refs(&tx, "event", &id, verses)?;
+            refs += insert_verse_refs(&tx, "event", &id, verses)? as u64;
         }
-        n += 1;
+        events += 1;
     }
     tx.commit()?;
-    Ok(n)
+    Ok((events, refs))
 }
 
 fn insert_verse_refs(
@@ -256,7 +325,9 @@ pub fn seed_historical_periods(conn: &Connection) -> AppResult<()> {
 pub fn rebuild_reference_fts(conn: &Connection) -> AppResult<()> {
     conn.execute("DELETE FROM reference_search_fts", [])?;
     let mut stmt = conn.prepare(
-        "SELECT id, display_name, COALESCE(description,''), entity_kind FROM biblical_people",
+        "SELECT p.id, p.display_name, COALESCE(p.description,''), p.entity_kind,
+                COALESCE((SELECT GROUP_CONCAT(pa.alias, ' ') FROM person_aliases pa WHERE pa.person_id = p.id), '')
+         FROM biblical_people p",
     )?;
     for row in stmt.query_map([], |r| {
         Ok((
@@ -264,15 +335,20 @@ pub fn rebuild_reference_fts(conn: &Connection) -> AppResult<()> {
             r.get::<_, String>(1)?,
             r.get::<_, String>(2)?,
             r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
         ))
     })? {
-        let (id, title, body, kind) = row?;
+        let (id, title, body, kind, aliases) = row?;
+        let fts_kind = if kind == "people_group" {
+            "people_group"
+        } else {
+            "person"
+        };
         conn.execute(
             "INSERT INTO reference_search_fts (entity_kind, entity_id, title, body, aliases)
-             VALUES ('person', ?1, ?2, ?3, '')",
-            params![id, title, body],
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![fts_kind, id, title, body, aliases],
         )?;
-        let _ = kind;
     }
     let mut pstmt = conn.prepare(
         "SELECT id, display_name, COALESCE(description,'') FROM biblical_places",

@@ -7,6 +7,7 @@ use crate::reference_data::schema::{migrate_reference, read_reference_schema_ver
 use crate::reference_data::theographic::{
     import_theographic, rebuild_reference_fts, seed_historical_periods,
 };
+use crate::reference_data::tipnr::import_tipnr;
 use std::path::{Path, PathBuf};
 
 pub struct BuildReferenceOptions {
@@ -18,9 +19,14 @@ pub struct BuildReferenceReport {
     pub schema_version: i64,
     pub xref_imported: u64,
     pub xref_unresolved: u64,
-    pub people: u64,
+    pub theographic_people: u64,
+    pub theographic_people_groups: u64,
+    pub theographic_events: u64,
+    pub theographic_places: u64,
+    pub person_verse_refs: u64,
+    pub tipnr_people: u64,
+    pub tipnr_places: u64,
     pub places_geo: u64,
-    pub events: u64,
 }
 
 pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReferenceReport> {
@@ -67,6 +73,14 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
             theo_dir.display()
         )));
     };
+    let theo_limitations = format!(
+        "Unique people {}; people groups {}; places {}; events {}; person–verse associations {}",
+        theo.people,
+        theo.people_groups,
+        theo.places,
+        theo.events,
+        theo.person_verse_refs
+    );
     record_source_dataset(
         &conn,
         "theographic",
@@ -75,12 +89,41 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
         None,
         "CC-BY-SA-4.0",
         "Theographic Bible Metadata",
-        Some("CSV/People,Places,Events"),
+        Some("CSV/People,Places,Events,PeopleGroups"),
         Some("Chronology years are Theographic model"),
         None,
         Some(theo.people as i64),
-        Some("Verify upstream bibliography; ShareAlike applies to adaptations"),
+        Some(&theo_limitations),
     )?;
+
+    let tipnr_path = opts.sources_dir.join("tipnr.txt");
+    let tipnr = if tipnr_path.is_file() {
+        let t = import_tipnr(&conn, &tipnr_path)?;
+        let tipnr_limitations = format!(
+            "People {}; places {}; aliases {}; scripture associations {}+{}; no automatic Theographic merge",
+            t.people, t.places, t.aliases, t.person_refs, t.place_refs
+        );
+        record_source_dataset(
+            &conn,
+            "stepbible-tipnr",
+            "https://github.com/STEPBible/STEPBible-Data",
+            "master",
+            None,
+            "CC-BY-4.0",
+            "STEPBible.org / Tyndale House Cambridge (TIPNR)",
+            Some("tipnr.txt"),
+            Some("English ESV/KJV/NIV name forms; French aliases not in source"),
+            None,
+            Some(t.people as i64 + t.places as i64),
+            Some(&tipnr_limitations),
+        )?;
+        t
+    } else {
+        return Err(AppError::msg(format!(
+            "Missing {}; acquire per SOURCE_MANIFEST.json",
+            tipnr_path.display()
+        )));
+    };
 
     let ancient = opts
         .sources_dir
@@ -114,13 +157,18 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
         [chrono::Utc::now().to_rfc3339()],
     )?;
 
-  Ok(BuildReferenceReport {
+    Ok(BuildReferenceReport {
         schema_version: read_reference_schema_version(&conn),
         xref_imported: xref.rows_imported,
         xref_unresolved: xref.unresolved,
-        people: theo.people,
+        theographic_people: theo.people,
+        theographic_people_groups: theo.people_groups,
+        theographic_events: theo.events,
+        theographic_places: theo.places,
+        person_verse_refs: theo.person_verse_refs,
+        tipnr_people: tipnr.people,
+        tipnr_places: tipnr.places,
         places_geo,
-        events: theo.events,
     })
 }
 
@@ -140,6 +188,14 @@ pub fn verify_reference_db(path: &Path) -> AppResult<()> {
     let people: i64 = conn.query_row("SELECT COUNT(*) FROM biblical_people", [], |r| r.get(0))?;
     if people < 100 {
         return Err(AppError::msg("biblical_people count too low"));
+    }
+    let tipnr: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM biblical_people WHERE source_dataset='stepbible-tipnr'",
+        [],
+        |r| r.get(0),
+    )?;
+    if tipnr < 500 {
+        return Err(AppError::msg(format!("stepbible-tipnr people too low: {tipnr}")));
     }
     Ok(())
 }

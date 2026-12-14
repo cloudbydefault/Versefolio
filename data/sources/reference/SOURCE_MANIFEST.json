@@ -21,7 +21,23 @@
       "pinned_commit": "master",
       "license": "CC-BY-4.0",
       "attribution": "STEPBible.org / Tyndale House Cambridge",
-      "files": ["tipnr.txt"]
+      "files": ["tipnr.txt"],
+      "sha256": {
+        "tipnr.txt": "d595b9163d32a400bb0ef96b27a6de58335a63da840b82531fe9f5e1d16a318c"
+      },
+      "imported_counts_note": "See docs/REFERENCE_ENTITY_COUNTS.md after npm run build:reference"
+    },
+    {
+      "id": "naturalearth-110m-physical",
+      "upstream_url": "https://www.naturalearthdata.com/downloads/110m-physical-vectors/",
+      "license": "Public Domain (Natural Earth terms)",
+      "attribution": "Natural Earth — physical vectors 1:110m",
+      "files": [
+        "public/map/ne_110m_land.geojson",
+        "public/map/ne_110m_ocean.geojson",
+        "public/map/ne_110m_rivers_lake_centerlines.geojson",
+        "public/map/ne_110m_lakes.geojson"
+      ]
     },
     {
       "id": "openbible-geocoding",

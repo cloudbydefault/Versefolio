@@ -286,7 +286,7 @@ pub fn event_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferenceEv
 pub fn places_with_coordinates(conn: &Connection, limit: u32) -> AppResult<Vec<ReferencePlaceMapPoint>> {
     let lim = limit.max(1).min(2000) as i64;
     let mut stmt = conn.prepare(
-        "SELECT id, display_name, latitude, longitude FROM biblical_places
+        "SELECT id, display_name, latitude, longitude, confidence FROM biblical_places
          WHERE latitude IS NOT NULL AND longitude IS NOT NULL
          ORDER BY name_sort LIMIT ?1",
     )?;
@@ -296,6 +296,7 @@ pub fn places_with_coordinates(conn: &Connection, limit: u32) -> AppResult<Vec<R
             display_name: row.get(1)?,
             latitude: row.get(2)?,
             longitude: row.get(3)?,
+            confidence: row.get(4)?,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -314,8 +315,14 @@ pub fn browse_entities(
     let lim = limit.max(1).min(120) as i64;
     let (sql, kind) = match entity_kind {
         "person" => (
-            "SELECT 'person', id, display_name, '', 0.0 FROM biblical_people ORDER BY name_sort LIMIT ?1",
+            "SELECT 'person', id, display_name, '', 0.0 FROM biblical_people
+             WHERE entity_kind IN ('person','ambiguous') ORDER BY name_sort LIMIT ?1",
             "person",
+        ),
+        "people_group" => (
+            "SELECT 'people_group', id, display_name, '', 0.0 FROM biblical_people
+             WHERE entity_kind='people_group' ORDER BY name_sort LIMIT ?1",
+            "people_group",
         ),
         "place" => (
             "SELECT 'place', id, display_name, '', 0.0 FROM biblical_places ORDER BY name_sort LIMIT ?1",

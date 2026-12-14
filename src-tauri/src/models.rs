@@ -416,6 +416,21 @@ pub struct ReferenceSearchHit {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceEntityBreakdown {
+    pub theographic_unique_people: u64,
+    pub theographic_people_groups: u64,
+    pub theographic_events: u64,
+    pub theographic_places: u64,
+    pub tipnr_people: u64,
+    pub tipnr_places: u64,
+    pub person_aliases: u64,
+    pub person_scripture_associations: u64,
+    pub place_scripture_associations: u64,
+    pub event_scripture_associations: u64,
+    pub entity_crosswalk_rows: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReferenceDiagnostics {
     pub reference_schema_version: i64,
     pub cross_reference_edges: u64,
@@ -424,6 +439,7 @@ pub struct ReferenceDiagnostics {
     pub biblical_places: u64,
     pub biblical_events: u64,
     pub scripture_entity_refs: u64,
+    pub entity_breakdown: ReferenceEntityBreakdown,
     pub source_datasets: Vec<ReferenceSourceSummary>,
 }
 
@@ -484,6 +500,7 @@ pub struct ReferencePlaceMapPoint {
     pub display_name: String,
     pub latitude: f64,
     pub longitude: f64,
+    pub confidence: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 use crate::db::scripture::verse_display;
 use crate::models::{
-    CrossReferenceHit, ReferenceDiagnostics, ReferenceEntityHit, ReferenceSearchHit,
-    ReferenceSourceSummary,
+    CrossReferenceHit, ReferenceDiagnostics, ReferenceEntityBreakdown, ReferenceEntityHit,
+    ReferenceSearchHit, ReferenceSourceSummary,
 };
 use crate::reference_data::queries::{
     browse_entities, cross_references_from_verse, cross_references_to_verse, entities_at_verse,
@@ -224,6 +224,42 @@ pub fn reference_diagnostics(state: State<'_, AppState>) -> Result<ReferenceDiag
     let reference_schema_version = crate::reference_data::schema::read_reference_schema_version(
         &reference,
     );
+    let count = |sql: &str| -> Result<u64, String> {
+        reference
+            .query_row(sql, [], |r| r.get(0))
+            .map_err(|e| e.to_string())
+    };
+    let entity_breakdown = ReferenceEntityBreakdown {
+        theographic_unique_people: count(
+            "SELECT COUNT(*) FROM biblical_people WHERE source_dataset='theographic' AND entity_kind IN ('person','ambiguous')",
+        )?,
+        theographic_people_groups: count(
+            "SELECT COUNT(*) FROM biblical_people WHERE source_dataset='theographic' AND entity_kind='people_group'",
+        )?,
+        theographic_events: count(
+            "SELECT COUNT(DISTINCT source_event_id) FROM biblical_events WHERE source_dataset='theographic'",
+        )?,
+        theographic_places: count(
+            "SELECT COUNT(*) FROM biblical_places WHERE source_dataset='theographic'",
+        )?,
+        tipnr_people: count(
+            "SELECT COUNT(*) FROM biblical_people WHERE source_dataset='stepbible-tipnr'",
+        )?,
+        tipnr_places: count(
+            "SELECT COUNT(*) FROM biblical_places WHERE source_dataset='stepbible-tipnr'",
+        )?,
+        person_aliases: count("SELECT COUNT(*) FROM person_aliases")?,
+        person_scripture_associations: count(
+            "SELECT COUNT(*) FROM scripture_entity_refs WHERE entity_kind='person'",
+        )?,
+        place_scripture_associations: count(
+            "SELECT COUNT(*) FROM scripture_entity_refs WHERE entity_kind='place'",
+        )?,
+        event_scripture_associations: count(
+            "SELECT COUNT(*) FROM scripture_entity_refs WHERE entity_kind='event'",
+        )?,
+        entity_crosswalk_rows: count("SELECT COUNT(*) FROM entity_crosswalk").unwrap_or(0),
+    };
     Ok(ReferenceDiagnostics {
         reference_schema_version,
         cross_reference_edges,
@@ -232,6 +268,7 @@ pub fn reference_diagnostics(state: State<'_, AppState>) -> Result<ReferenceDiag
         biblical_places,
         biblical_events,
         scripture_entity_refs,
+        entity_breakdown,
         source_datasets,
     })
 }

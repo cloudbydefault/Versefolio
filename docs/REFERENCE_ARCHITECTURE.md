@@ -2,7 +2,7 @@
 
 ## Databases
 - **`scripture.sqlite`** — immutable translation/OL text (rebuildable from corpus pipeline).
-- **`reference.sqlite`** — cross-references (OpenBible), biblical people/places/events (Theographic), scripture–entity links, `reference_search_fts`.
+- **`reference.sqlite`** — schema v2: OpenBible xrefs, Theographic + STEPBible TIPNR people/places, `entity_crosswalk` (empty until manual links), `reference_search_fts`.
 - **`workspace.sqlite`** — user Spaces; schema v5 adds `reference_kind` + `reference_entity_id` on `space_items` for captured explorer profiles.
 
 ## Tauri surface (read-only reference)

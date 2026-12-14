@@ -1,9 +1,16 @@
-# Offline maps
+# Offline maps (0.4.0-beta.1)
 
-0.4.0-beta.1 ships an **equirectangular canvas** plot of place coordinates from the reference DB.
+Versefolio ships an **offline** Bible Explorer map:
 
-- Pan, zoom, reset, marker select, open place profile
-- No network tiles; no Google/Mapbox
-- Natural Earth vector basemap bundling planned; political borders are **not** biblical boundaries
+- **Basemap:** Natural Earth **1:110m physical** vectors (land, ocean, major rivers, lakes) in `public/map/*.geojson` (~330 KB total). Attribution in `public/map/ATTRIBUTION.md`.
+- **Projection:** Equirectangular (`d3-geo`), shared by basemap layers and biblical place markers.
+- **Markers:** Coordinates from `reference.sqlite` (Theographic + OpenBible geocoding), overlaid on modern geography.
+- **Interaction:** Pan, wheel zoom, reset, fit filtered results, place search, marker select → place profile tab, labels when zoomed or focused, dashed markers when `confidence < 0.5`.
+- **Themes:** Land/water colors use CSS variables; readable in light and dark UI themes.
 
-Straight-line distance (if shown) is geographic, not ancient travel routes.
+## Limitations
+
+- Basemap depicts **present-day** physical geography, not ancient coastlines, routes, or political borders.
+- No network tiles, Mapbox, Google Maps, or other online APIs.
+- Straight-line placement only; no inferred travel routes.
+- TIPNR place coordinates are not imported when absent from geocoding sources; map uses rows with lat/lon in `biblical_places`.

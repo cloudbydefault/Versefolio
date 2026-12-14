@@ -1837,6 +1837,19 @@
   color: var(--color-text-secondary);
 }
 
+.explorer-map__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  align-items: center;
+}
+
+.explorer-map__search {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
 .explorer-map__svg {
   width: 100%;
   max-width: 960px;
@@ -1847,7 +1860,39 @@
 }
 
 .explorer-map__ocean {
-  fill: rgba(30, 32, 38, 0.85);
+  fill: var(--explorer-map-ocean, rgba(40, 80, 120, 0.45));
+}
+
+.explorer-map__land {
+  fill: var(--explorer-map-land, rgba(120, 140, 100, 0.55));
+  stroke: var(--color-border);
+  stroke-width: 0.35;
+  vector-effect: non-scaling-stroke;
+}
+
+.explorer-map__rivers {
+  fill: none;
+  stroke: var(--explorer-map-water, rgba(70, 130, 180, 0.65));
+  stroke-width: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+.explorer-map__lakes {
+  fill: var(--explorer-map-water, rgba(70, 130, 180, 0.5));
+  stroke: none;
+}
+
+.explorer-map__marker-label {
+  font-size: 11px;
+  fill: var(--color-text-primary);
+  paint-order: stroke;
+  stroke: var(--color-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.explorer-map__point--uncertain {
+  stroke-dasharray: 2 2;
 }
 
 .explorer-map__point {
@@ -1901,7 +1946,16 @@
   font-size: 12px;
 }
 
+:root {
+  --explorer-map-ocean: rgba(120, 170, 210, 0.55);
+  --explorer-map-land: rgba(190, 200, 170, 0.85);
+  --explorer-map-water: rgba(80, 140, 190, 0.55);
+}
+
 [data-theme="dark"] {
+  --explorer-map-ocean: rgba(25, 45, 70, 0.95);
+  --explorer-map-land: rgba(70, 85, 65, 0.9);
+  --explorer-map-water: rgba(50, 90, 130, 0.75);
   --highlight-gold-bg: rgba(180, 150, 60, 0.28);
   --highlight-blue-bg: rgba(80, 120, 180, 0.28);
   --highlight-sage-bg: rgba(100, 140, 95, 0.28);

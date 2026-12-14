@@ -183,7 +183,10 @@ export function AboutPanel({
         onImported={() => onAnnotationsChanged?.()}
       />
       <p style={{ marginTop: 24 }}>
-        Source manifests, licenses, and USFM layout are documented in <code>docs/SOURCES.md</code>.
+        Reference and map data include OpenBible.info (CC BY 4.0), Theographic Bible Metadata (CC
+        BY-SA 4.0), STEPBible TIPNR (CC BY 4.0), and Natural Earth physical vectors (see{" "}
+        <code>public/map/ATTRIBUTION.md</code>). Source manifests and USFM layout are in{" "}
+        <code>docs/SOURCES.md</code>.
       </p>
     </article>
   );
