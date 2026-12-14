@@ -55,6 +55,71 @@ pub fn copy_translation_annotations(conn: &Connection) -> AppResult<Vec<Translat
     Ok(rows)
 }
 
+/// Drop annotation rows that no longer align with current `verses.display_text` (post-corpus text change).
+pub fn prune_translation_annotations_against_corpus(
+    conn: &Connection,
+    edition_id: &str,
+) -> AppResult<u64> {
+    use crate::db::translation_annotations_job::VerseDisplayCache;
+    use crate::import::translation_align::{segment_display_text, words_match, DisplaySegment};
+
+    let cache = VerseDisplayCache::load(conn, edition_id)?;
+    let mut stmt = conn.prepare(
+        "SELECT annotation_key, osis_id, chapter, verse_label, word_index, surface
+         FROM translation_word_annotations WHERE edition_id = ?1",
+    )?;
+    let rows = stmt
+        .query_map(params![edition_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, u32>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, String>(5)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut delete_keys = Vec::new();
+    for (key, osis, chapter, label, word_index, surface) in rows {
+        let Some(display) = cache.display_text(&osis, chapter, &label) else {
+            delete_keys.push(key);
+            continue;
+        };
+        let mut matched = false;
+        for seg in segment_display_text(display) {
+            if let DisplaySegment::Word {
+                text,
+                word_index: wi,
+            } = seg
+            {
+                if wi == word_index as u32 && words_match(&text, &surface) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if !matched {
+            delete_keys.push(key);
+        }
+    }
+
+    if delete_keys.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.unchecked_transaction()?;
+    let mut removed = 0u64;
+    for key in delete_keys {
+        removed += tx.execute(
+            "DELETE FROM translation_word_annotations WHERE annotation_key = ?1",
+            params![key],
+        )? as u64;
+    }
+    tx.commit()?;
+    Ok(removed)
+}
+
 pub fn restore_translation_annotations(
     conn: &Connection,
     rows: &[TranslationAnnotationRow],

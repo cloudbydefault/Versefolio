@@ -1,5 +1,8 @@
 use crate::corpus::manifest::{manifests_differ, read_corpus_manifest, CorpusManifest};
-use crate::db::translation_annotations::copy_translation_annotations;
+use crate::db::translation_annotations::{
+    copy_translation_annotations, prune_translation_annotations_against_corpus,
+};
+use crate::db::remove_sqlite_sidecars;
 use crate::db::{open_connection, sqlite_file_backup};
 use crate::db::scripture::{
     is_demo_fixture, migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus,
@@ -223,6 +226,14 @@ pub fn upgrade_to_bundle(
     if let Some(rows) = annotations_backup {
         if !rows.is_empty() {
             crate::db::translation_annotations::restore_translation_annotations(&staging_conn, &rows)?;
+            if _from.content_fingerprint != to.content_fingerprint {
+                let editions: std::collections::HashSet<String> =
+                    rows.iter().map(|r| r.edition_id.clone()).collect();
+                for edition_id in editions {
+                    let _ =
+                        prune_translation_annotations_against_corpus(&staging_conn, &edition_id);
+                }
+            }
         }
     }
     drop(staging_conn);
@@ -239,6 +250,7 @@ pub fn upgrade_to_bundle(
     if let Err(e) = atomic_replace_staging(scripture_path, &staging) {
         if backup_path.exists() {
             let _ = fs::copy(&backup_path, scripture_path);
+            remove_sqlite_sidecars(scripture_path);
         }
         return Err(e);
     }
@@ -277,12 +289,16 @@ pub fn upgrade_to_bundle(
 }
 
 pub fn atomic_replace_staging(dest: &Path, staging: &Path) -> AppResult<()> {
+    remove_sqlite_sidecars(dest);
     let tmp = dest.with_extension("sqlite.replacing");
     if tmp.exists() {
         fs::remove_file(&tmp)?;
+        remove_sqlite_sidecars(&tmp);
     }
     fs::rename(staging, &tmp)?;
+    remove_sqlite_sidecars(staging);
     fs::rename(&tmp, dest)?;
+    remove_sqlite_sidecars(&tmp);
     Ok(())
 }
 

@@ -28,3 +28,12 @@ pub fn sqlite_file_backup(src: &Path, dst: &Path) -> rusqlite::Result<()> {
     backup.run_to_completion(500, Duration::from_millis(10), None)?;
     Ok(())
 }
+
+/// Remove WAL/SHM/journal files for a main `.sqlite` path so a replaced DB file is not merged with stale journals.
+pub fn remove_sqlite_sidecars(main: &Path) {
+    let path = main.to_string_lossy();
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = format!("{path}{suffix}");
+        let _ = std::fs::remove_file(sidecar);
+    }
+}

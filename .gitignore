@@ -43,4 +43,10 @@ data/sources/sblgnt/_upstream/
 data/generated/
 docs/_strongs_audit_data.txt
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.pre-upgrade
+*.sqlite.staging
+*.sqlite.replacing
 *-repair.sqlite
+*.sqlite.pre-repair

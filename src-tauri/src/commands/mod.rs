@@ -5,11 +5,10 @@ use crate::db::lexical::{
     search_strong_occurrences as db_search_strong_occurrences,
 };
 use crate::db::translation_annotations::{
-    clear_edition, edition_has_annotations, edition_status, import_jsonl, list_chapter_annotations,
+    edition_has_annotations, edition_status, list_chapter_annotations,
 };
 
 pub mod annotation_ops;
-use crate::models::TranslationAnnotationValidation;
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
@@ -445,43 +444,6 @@ pub fn read_translation_annotations(
 ) -> Result<Vec<TranslationWordAnnotation>, String> {
     let conn = state.scripture.lock().unwrap();
     list_chapter_annotations(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
-}
-
-/// Deprecated: blocks the UI on large JSONL. Use [annotation_operation_replace].
-#[tauri::command]
-pub fn import_translation_annotations_jsonl(
-    _edition_id: String,
-    _path: String,
-    _state: State<'_, AppState>,
-) -> Result<u64, String> {
-    Err("Use annotation_operation_validate and annotation_operation_replace for local LSG JSONL.".into())
-}
-
-/// Deprecated: blocks the UI on large JSONL. Use [annotation_operation_validate].
-#[tauri::command]
-pub fn validate_translation_annotations_jsonl(
-    _edition_id: String,
-    _path: String,
-    _state: State<'_, AppState>,
-) -> Result<TranslationAnnotationValidation, String> {
-    Err("Use annotation_operation_validate for local LSG JSONL.".into())
-}
-
-#[tauri::command]
-pub fn remove_translation_annotations(
-    edition_id: String,
-    state: State<'_, AppState>,
-) -> Result<u64, String> {
-    let conn = state.scripture.lock().unwrap();
-    let n = clear_edition(&conn, &edition_id).map_err(|e| e.to_string())?;
-    let workspace = state.workspace.lock().unwrap();
-    crate::db::workspace::set_setting(
-        &workspace,
-        &format!("translation_import:{edition_id}"),
-        "",
-    )
-    .ok();
-    Ok(n)
 }
 
 #[tauri::command]

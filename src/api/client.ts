@@ -130,8 +130,6 @@ export const api = {
   annotationOperationCancel: () => invoke<void>("annotation_operation_cancel"),
   annotationOperationLastValidation: () =>
     invoke<TranslationAnnotationValidation | null>("annotation_operation_last_validation"),
-  removeTranslationAnnotations: (editionId: string) =>
-    invoke<number>("remove_translation_annotations", { editionId }),
   translationAnnotationsStatus: (editionId: string) =>
     invoke<TranslationAnnotationEditionStatus>("translation_annotations_status", { editionId }),
   spacesList: () => invoke<SpaceSummary[]>("spaces_list"),

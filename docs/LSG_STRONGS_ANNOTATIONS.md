@@ -30,4 +30,4 @@ Before any optional annotated-translation feature:
 - Original-language Strong via TAGNT/TAHOT + TBESH/TBESG.
 - Clean LSG/BSB display text in the default bundle.
 - **Optional** user import → `translation_word_annotations` + **Strong's** reading mode (LSG1910 only).
-- Command: `import_translation_annotations_jsonl` with path to `data/generated/lsg_strong_markup.jsonl` after `npm run build:corpus`.
+- Library UI: **Validate** then **Replace annotations** (`annotation_operation_validate` / `annotation_operation_replace`) with path to `data/generated/lsg_strong_markup.jsonl` after `npm run extract:lsg-strong`.
