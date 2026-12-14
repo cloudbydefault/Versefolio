@@ -7,6 +7,7 @@
       "upstream_url": "https://www.openbible.info/labs/cross-references/",
       "download_url": "https://a.openbible.info/data/cross-references.zip",
       "pinned_date": "2026-12-14",
+      "pinned_archive_note": "cross-references.zip SHA recorded below; not a git commit",
       "license": "CC-BY-4.0",
       "attribution": "Cross-reference data courtesy of OpenBible.info",
       "files": ["cross_references.txt"],
@@ -18,7 +19,7 @@
     {
       "id": "stepbible-tipnr",
       "upstream_url": "https://github.com/STEPBible/STEPBible-Data",
-      "pinned_commit": "master",
+      "pinned_commit": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
       "license": "CC-BY-4.0",
       "attribution": "STEPBible.org / Tyndale House Cambridge",
       "files": ["tipnr.txt"],
@@ -42,7 +43,7 @@
     {
       "id": "openbible-geocoding",
       "upstream_url": "https://github.com/openbibleinfo/Bible-Geocoding-Data",
-      "pinned_commit": "main",
+      "pinned_commit": "7eb18a5ee62f27b9b93bd6689ea272d76dd23b8f",
       "archive": "bible-geocoding.zip",
       "license": "CC-BY-4.0",
       "attribution": "OpenBible.info Bible Geocoding Data"
@@ -50,7 +51,7 @@
     {
       "id": "theographic",
       "upstream_url": "https://github.com/robertrouse/theographic-bible-metadata",
-      "pinned_commit": "master",
+      "pinned_commit": "4886c5adb73e2237463cc35d3e97cb4a8614fabd",
       "license": "CC-BY-SA-4.0",
       "attribution": "Theographic Bible Metadata; verify upstream bibliography for additional attribution",
       "files": ["theographic-bible-metadata-master/CSV/People.csv", "theographic-bible-metadata-master/CSV/Places.csv", "theographic-bible-metadata-master/CSV/Events.csv", "theographic-bible-metadata-master/CSV/PeopleGroups.csv"]

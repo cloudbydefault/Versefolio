@@ -1,72 +1,134 @@
 # Versefolio
 
-Local-first Scripture research workspace for macOS (Apple Silicon first). Milestone **0.1B.1** ships a **full offline BSB + LSG 1910** corpus (USFM import), advanced search with suggestions, verse-level navigation, safe corpus upgrade, and integrity tooling. The demo JSON fixture remains for tests and dev fallback.
+**An offline-first Bible study and personal Scripture research workspace.**
 
-## Prerequisites
+Versefolio is a local-first desktop app for searching Scripture, reading multiple editions, studying original languages and Strong’s lexicon data, organizing personal research in nested Spaces, and exploring biblical people, places, events, maps, and timelines — without sending your notes or queries to the cloud.
 
-- Node.js 20+ and npm
-- Rust (stable) and Cargo
-- Xcode command-line tools / Xcode (for linking the macOS app)
+**Current version:** `0.4.0-beta.1` (public `1.0.0` pending final acceptance). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
 
-## Install dependencies
+Screenshots: not yet in repo — see `docs/screenshots/CAPTURE.md` and fictional demo content in `fixtures/demo-workspace/README.md`.
+
+## Overview
+
+Versefolio separates **immutable Scripture and reference corpora** from your **personal workspace**:
+
+| Database | Contents | Shipped in app |
+|----------|----------|----------------|
+| `scripture.sqlite` | BSB + LSG1910 text, Hebrew/Greek witnesses, lexicon, morphology | Yes (after local build) |
+| `reference.sqlite` | Cross-references, Theographic + TIPNR entities, geocoding, FTS | Yes (after local build) |
+| `workspace.sqlite` | Your Spaces, notes, tags, highlights, captures | **Never** in Git or release bundle |
+
+## Features
+
+- **Reader** — Chapter navigation, multi-verse selection, edition switching (BSB / LSG1910), highlights
+- **Search** — FTS5, phrase/prefix, fuzzy suggestions, Strong’s-aware queries, French/English reference parsing
+- **Original languages** — Hebrew (TAHOT) and Greek (TAGNT / SBLGNT) with RTL; lexicon inspector (TBESH/TBESG)
+- **Spaces** — Nested folders, drag-and-drop captures, move/copy/reorder, tags, standalone notes, `vf:` internal links
+- **My Knowledge** — Search across notes, captures, and highlights in your workspace
+- **Export & backup** — Markdown export, workspace backup/restore (your data stays local)
+- **Bible Explorer** — People, places, events, cross-references, timeline, offline map (Natural Earth + place markers)
+- **Research tabs** — Pin scripture, Space, lexicon, and explorer profiles in one workspace
+
+Optional **LSG Strong’s overlays** can be generated locally for development; they are **not** bundled for redistribution until rights are verified (`docs/LSG_STRONGS_ANNOTATIONS.md`).
+
+## Supported editions and languages
+
+| Edition | Language | In bundle |
+|---------|----------|-----------|
+| Berean Standard Bible (`BSB`) | English | Yes |
+| Louis Segond 1910 (`LSG1910`) | French | Yes |
+| TAHOT / TAGNT / SBLGNT | Hebrew / Greek | Lexicon & OL witnesses (not a full parallel UI for every verse) |
+
+## Architecture
+
+- **Frontend:** React, TypeScript, Vite
+- **Shell:** Tauri 2 (Rust)
+- **Storage:** SQLite (FTS5), rusqlite — foreign keys, versioned migrations
+- **Docs:** `docs/ARCHITECTURE.md`, `docs/PROJECT.md`, `docs/REFERENCE_ARCHITECTURE.md`
+
+```text
+┌─────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│   React UI  │────▶│  Tauri commands  │────▶│ scripture.sqlite │
+└─────────────┘     │  (typed SQL)     │     │ reference.sqlite │
+                    └────────┬─────────┘     └─────────────────┘
+                             │
+                    ┌────────▼─────────┐
+                    │ workspace.sqlite │  ← user-owned, app data dir
+                    └──────────────────┘
+```
+
+## Installation
+
+Pre-built macOS `.app` / `.dmg` artifacts are produced locally under `release/` (gitignored) after `npm run package:app`. **Public downloads are not yet published.**
+
+For developers, build from source (below). macOS may show an unidentified-developer warning on unsigned builds; use a signed/notarized build for wide distribution.
+
+## Development setup
 
 ```bash
 npm install
-```
-
-## Development
-
-```bash
 npm run tauri dev
 ```
 
-## Corpus build (required before release)
-
-Place USFM trees under `data/sources/usfm/` (see `docs/SOURCES.md`), then:
+### Build Scripture and reference databases (required for full app)
 
 ```bash
+# 1. Acquire USFM + STEPBible + SBLGNT per docs/SOURCES.md and scripts/
 npm run build:corpus
+# 2. Acquire reference sources per data/sources/reference/SOURCE_MANIFEST.json
+npm run build:reference
 ```
 
-This writes `src-tauri/resources/scripture.sqlite`, which release builds bundle into the app.
+Details: `docs/REPRODUCIBLE_BUILDS.md`, `docs/REFERENCE_SOURCES.md`.
 
-## Production build
-
-```bash
-npm run tauri build
-```
-
-The `.app` bundle is produced under `src-tauri/target/release/bundle/macos/`.
-
-## Tests and checks
+### Tests and release package
 
 ```bash
 cd src-tauri && cargo test
-npm run test
-npm run build
+npm test
+npm run verify:corpus && npm run verify:reference
+npm run package:app
 ```
 
-## Data locations
+## Data privacy
 
-After first launch, databases are stored separately:
+- No telemetry or cloud account by default
+- No network calls for Scripture, search, maps, or reference data at runtime
+- Personal notes and Spaces live only in your application data directory
+- Never commit `workspace.sqlite` or `data/generated/` to Git
 
-- `scripture.sqlite` — corpus (bundled full Bible on install; demo only if no bundle)
-- `workspace.sqlite` — your Spaces, notes, tags
+## Licensing and attribution
 
-Paths are shown in the in-app demo banner via `get_init_status` (application data directory).
+- **Application source:** license not yet selected — `docs/APPLICATION_LICENSE_OPTIONS.md`
+- **Bundled data:** `THIRD_PARTY_NOTICES.md`, `docs/DATA_LICENSING.md`, `docs/SOURCES.md`
+- Theographic-derived content: **CC BY-SA 4.0** — respect ShareAlike when redistributing adapted reference data
 
-## Documentation
+## Known limitations
 
-- Product brief: `docs/PROJECT.md`
-- Sources and licensing: `docs/SOURCES.md`
-- Architecture: `docs/ARCHITECTURE.md`
-- Migrations: `docs/MIGRATIONS.md`
-- Milestone 0.1B report: `docs/MILESTONE-0.1B.md`
-- Milestone 0.1B.1 report: `docs/MILESTONE-0.1B.1.md`
-- Search behavior: `docs/SEARCH.md`
-- Benchmarks: `docs/BENCHMARKS.md`
-- Strong’s USFM audit: `docs/STRONGS_SOURCE_AUDIT.md`
+- macOS-focused testing; Intel/macOS and other OS targets not verified
+- 18 OpenBible cross-reference edges marked unresolved (cross-book ranges) — `docs/UNRESOLVED_CROSS_REFERENCES.md`
+- Map shows modern physical geography, not ancient borders
+- TIPNR and Theographic identities are not auto-merged
+- Release `.app` may include developer tooling binaries until packaging is tightened — `docs/PUBLICATION_BLOCKERS.md`
 
-## Manual smoke checklist (macOS)
+## Roadmap
 
-See `docs/MANUAL_ACCEPTANCE.md`.
+- **1.0.0** — Public repository, signed macOS build, manual acceptance sign-off, application LICENSE
+- Post-1.0 (not in scope now): illustrated Scripture, printable books, AI features — frozen per milestone policy
+
+## Contributing / security
+
+- `CONTRIBUTING.md`
+- `SECURITY.md`
+
+## Documentation index
+
+| Topic | Path |
+|-------|------|
+| Product brief | `docs/PROJECT.md` |
+| Sources | `docs/SOURCES.md` |
+| Migrations | `docs/MIGRATIONS.md` |
+| Search | `docs/SEARCH.md` |
+| Spaces | `docs/SPACES.md` |
+| Manual acceptance (0.4) | `docs/MANUAL-ACCEPTANCE-0.4.md` |
+| Publication blockers | `docs/PUBLICATION_BLOCKERS.md` |

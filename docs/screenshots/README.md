@@ -1,10 +1,9 @@
-# Screenshots (0.1A.1)
+# Screenshots
 
-No screenshots are committed from this milestone run. Capture was attempted against the built `Versefolio.app`, but Cursor Computer Use was blocked by missing **Accessibility** and **Screen Recording** permissions on this machine.
+No application screenshots are committed yet.
 
-After enabling those for Cursor, capture locally:
+1. Build fictional demo content: `fixtures/demo-workspace/README.md`
+2. Capture per scene list: `docs/screenshots/CAPTURE.md`
+3. Save PNGs here and reference them from `README.md` when ready
 
-1. `npm run tauri dev` (or open the release `.app`)
-2. Scenes: dark reader, light reader (Appearance toggle), search results, multi-verse selection, Space sidebar drop target, inspector notes/tags
-
-Store exports here as `reader-dark.png`, etc., if you want them in the repo.
+Do not commit images containing personal study data or filesystem paths.

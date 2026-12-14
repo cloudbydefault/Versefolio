@@ -59,4 +59,5 @@ docs/_strongs_audit_data.txt
 *.sqlite.staging
 *.sqlite.replacing
 *-repair.sqlite
+*-repair.sqlite-journal
 *.sqlite.pre-repair
