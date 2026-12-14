@@ -11,13 +11,15 @@ use crate::db::translation_annotations::{
 pub mod annotation_ops;
 pub mod workspace_phase_b;
 pub mod workspace_phase_c;
+pub mod reference_cmds;
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,
 };
 use crate::search::suggest::suggest;
 use crate::db::workspace::{
-    add_space_item, add_space_lexical_item, create_space, delete_space, list_space_items,
+    add_space_item, add_space_lexical_item, add_space_reference_item, create_space, delete_space,
+    list_space_items,
     list_spaces, list_tags,
     remove_space_item, restore_space_item, set_item_tags, set_space_tags, space_tags,
     update_space, update_space_item_note, get_setting, set_setting,
@@ -360,6 +362,27 @@ pub fn spaces_add_lexical_item(
         lemma.as_deref(),
         language.as_deref(),
         label.as_deref(),
+        note.as_deref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn spaces_add_reference_item(
+    space_id: String,
+    reference_kind: String,
+    reference_entity_id: String,
+    title: Option<String>,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<SpaceItemDetail, String> {
+    let workspace = state.workspace.lock().unwrap();
+    add_space_reference_item(
+        &workspace,
+        &space_id,
+        &reference_kind,
+        &reference_entity_id,
+        title.as_deref(),
         note.as_deref(),
     )
     .map_err(|e| e.to_string())

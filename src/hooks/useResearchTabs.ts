@@ -80,6 +80,22 @@ export function useResearchTabs(app: App) {
         base.highlights = highlightsStateRef.current;
         base.title = defaultTabTitle("highlights");
         break;
+      case "explorer":
+        base.explorer = explorerStateRef.current;
+        base.title = defaultTabTitle("explorer");
+        break;
+      case "person":
+        if (base.person) base.title = base.person.title.slice(0, 36);
+        break;
+      case "place":
+        if (base.place) base.title = base.place.title.slice(0, 36);
+        break;
+      case "event":
+        if (base.event) base.title = base.event.title.slice(0, 36);
+        break;
+      case "map":
+        base.title = defaultTabTitle("map");
+        break;
     }
     return base;
   }, [activeTab, app]);
@@ -92,6 +108,10 @@ export function useResearchTabs(app: App) {
     spaceId: null as string | null,
   });
   const highlightsStateRef = useRef({ colorFilter: "", query: "" });
+  const explorerStateRef = useRef({
+    subview: "people" as import("../types").ExplorerSubview,
+    query: "",
+  });
 
   const registerLexiconState = useCallback((state: typeof lexiconStateRef.current) => {
     lexiconStateRef.current = state;
@@ -103,6 +123,10 @@ export function useResearchTabs(app: App) {
 
   const registerHighlightsState = useCallback((state: typeof highlightsStateRef.current) => {
     highlightsStateRef.current = state;
+  }, []);
+
+  const registerExplorerState = useCallback((state: typeof explorerStateRef.current) => {
+    explorerStateRef.current = state;
   }, []);
 
   const applyTab = useCallback(
@@ -151,6 +175,14 @@ export function useResearchTabs(app: App) {
             break;
           case "highlights":
             if (tab.highlights) highlightsStateRef.current = { ...tab.highlights };
+            break;
+          case "explorer":
+            if (tab.explorer) explorerStateRef.current = { ...tab.explorer };
+            break;
+          case "person":
+          case "place":
+          case "event":
+          case "map":
             break;
         }
       } finally {
@@ -205,7 +237,14 @@ export function useResearchTabs(app: App) {
 
   const openOrActivate = useCallback(
     async (kind: ResearchTabKind, partial?: Partial<ResearchTab>) => {
-      if (kind !== "space" && kind !== "scripture") {
+      if (
+        kind !== "space" &&
+        kind !== "scripture" &&
+        kind !== "person" &&
+        kind !== "place" &&
+        kind !== "event" &&
+        kind !== "map"
+      ) {
         const existing = session.tabs.find((t) => t.kind === kind);
         if (existing) {
           await switchToTab(existing.id);
@@ -225,6 +264,78 @@ export function useResearchTabs(app: App) {
     },
     [applyTab, captureActiveTab, commitSession, session.tabs, switchToTab],
   );
+
+  const openEntityTab = useCallback(
+    async (kind: "person" | "place" | "event", entityId: string, title: string) => {
+      const key = kind;
+      const existing = session.tabs.find(
+        (t) => t.kind === kind && t[key]?.entityId === entityId,
+      );
+      if (existing) {
+        await switchToTab(existing.id);
+        return existing.id;
+      }
+      const tab = createTab(kind, {
+        title,
+        [key]: { entityId, title },
+      } as Partial<ResearchTab>);
+      commitSession((prev) => {
+        const captured = captureActiveTab();
+        const tabs = captured
+          ? [...prev.tabs.map((t) => (t.id === captured.id ? captured : t)), tab]
+          : [...prev.tabs, tab];
+        return { ...prev, tabs, activeTabId: tab.id };
+      });
+      await applyTab(tab);
+      return tab.id;
+    },
+    [applyTab, captureActiveTab, commitSession, session.tabs, switchToTab],
+  );
+
+  const openPersonTab = useCallback(
+    (entityId: string, title: string) => openEntityTab("person", entityId, title),
+    [openEntityTab],
+  );
+  const openPlaceTab = useCallback(
+    (entityId: string, title: string) => openEntityTab("place", entityId, title),
+    [openEntityTab],
+  );
+  const openEventTab = useCallback(
+    (entityId: string, title: string) => openEntityTab("event", entityId, title),
+    [openEntityTab],
+  );
+
+  const openMapTab = useCallback(
+    async (focusPlaceId: string | null) => {
+      const existing = session.tabs.find((t) => t.kind === "map");
+      if (existing) {
+        commitSession((prev) => ({
+          ...prev,
+          tabs: prev.tabs.map((t) =>
+            t.id === existing.id ? { ...t, map: { focusPlaceId } } : t,
+          ),
+          activeTabId: existing.id,
+        }));
+        await applyTab({ ...existing, map: { focusPlaceId } });
+        return existing.id;
+      }
+      const tab = createTab("map", { map: { focusPlaceId } });
+      commitSession((prev) => {
+        const captured = captureActiveTab();
+        const tabs = captured
+          ? [...prev.tabs.map((t) => (t.id === captured.id ? captured : t)), tab]
+          : [...prev.tabs, tab];
+        return { ...prev, tabs, activeTabId: tab.id };
+      });
+      await applyTab(tab);
+      return tab.id;
+    },
+    [applyTab, captureActiveTab, commitSession, session.tabs],
+  );
+
+  const openExplorerSubview = useCallback((subview: import("../types").ExplorerSubview) => {
+    explorerStateRef.current = { ...explorerStateRef.current, subview };
+  }, []);
 
   const openSpaceTab = useCallback(
     async (spaceId: string) => {
@@ -315,6 +426,19 @@ export function useResearchTabs(app: App) {
     [commitSession],
   );
 
+  const navigateVfUri = useCallback(
+    async (raw: string) => {
+      await navigateVfUriImpl(raw, app, api, {
+        openSpaceTab,
+        openOrActivate,
+        openPersonTab,
+        openPlaceTab,
+        openEventTab,
+      });
+    },
+    [app, openEventTab, openOrActivate, openPersonTab, openPlaceTab, openSpaceTab],
+  );
+
   useEffect(() => {
     if (app.loading || hydrated.current) return;
     hydrated.current = true;
@@ -379,10 +503,72 @@ export function useResearchTabs(app: App) {
     registerLexiconState,
     registerKnowledgeState,
     registerHighlightsState,
+    registerExplorerState,
+    openPersonTab,
+    openPlaceTab,
+    openEventTab,
+    openMapTab,
+    openExplorerSubview,
+    navigateVfUri,
     lexiconStateRef,
     knowledgeStateRef,
     highlightsStateRef,
+    explorerStateRef,
   };
+}
+
+async function navigateVfUriImpl(
+  raw: string,
+  app: App,
+  apiClient: typeof api,
+  tabs: {
+    openSpaceTab: (id: string) => Promise<string>;
+    openOrActivate: (kind: ResearchTabKind, partial?: Partial<ResearchTab>) => Promise<string>;
+    openPersonTab: (id: string, title: string) => Promise<string>;
+    openPlaceTab: (id: string, title: string) => Promise<string>;
+    openEventTab: (id: string, title: string) => Promise<string>;
+  },
+) {
+  const { parseVfUri } = await import("../lib/vfUri");
+  const target = parseVfUri(raw);
+  if (!target) return;
+  switch (target.kind) {
+    case "space":
+      await tabs.openSpaceTab(target.spaceId);
+      break;
+    case "item": {
+      const spaces = app.spaces;
+      for (const sp of spaces) {
+        const items = await apiClient.spacesItems(sp.id);
+        const item = items.find((i) => i.id === target.itemId);
+        if (item) {
+          await tabs.openSpaceTab(sp.id);
+          if (item.item_kind === "note") await app.openNoteForEdit(item.id);
+          else app.setInspector({ type: "item", item });
+          return;
+        }
+      }
+      break;
+    }
+    case "person":
+      await tabs.openPersonTab(target.entityId, "Person");
+      break;
+    case "place":
+      await tabs.openPlaceTab(target.entityId, "Place");
+      break;
+    case "event":
+      await tabs.openEventTab(target.entityId, "Event");
+      break;
+    case "scripture":
+      app.setEditionId(target.editionId);
+      await tabs.openOrActivate("scripture");
+      await app.navigateTo(target.osisId, target.chapter, target.verse);
+      break;
+    case "highlight":
+    case "doc":
+      await tabs.openOrActivate("knowledge");
+      break;
+  }
 }
 
 export type ResearchTabsApi = ReturnType<typeof useResearchTabs>;

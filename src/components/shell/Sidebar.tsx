@@ -8,6 +8,7 @@ import {
   Search,
   Tags,
   ScrollText,
+  Compass,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { ItemContextMenu } from "../spaces/ItemContextMenu";
@@ -79,6 +80,12 @@ export function Sidebar({
             label="My Knowledge"
             current={app.centerView === "knowledge"}
             onClick={() => onNavigate("knowledge")}
+          />
+          <SidebarLink
+            icon={<Compass size={16} />}
+            label="Bible Explorer"
+            current={app.centerView === "explorer" || app.centerView === "person" || app.centerView === "place" || app.centerView === "event" || app.centerView === "map"}
+            onClick={() => onNavigate("explorer")}
           />
           <SidebarLink
             icon={<Tags size={16} />}

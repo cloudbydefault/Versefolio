@@ -14,6 +14,11 @@ export const TAB_KIND_VIEWS: ResearchTabKind[] = [
   "space",
   "knowledge",
   "highlights",
+  "explorer",
+  "person",
+  "place",
+  "event",
+  "map",
 ];
 
 export function isResearchTabView(view: CenterView): view is ResearchTabKind {
@@ -38,6 +43,16 @@ export function defaultTabTitle(kind: ResearchTabKind): string {
       return "Knowledge";
     case "highlights":
       return "Highlights";
+    case "explorer":
+      return "Bible Explorer";
+    case "person":
+      return "Person";
+    case "place":
+      return "Place";
+    case "event":
+      return "Event";
+    case "map":
+      return "Map";
   }
 }
 
@@ -53,6 +68,11 @@ export function createTab(kind: ResearchTabKind, partial?: Partial<ResearchTab>)
     space: partial?.space,
     knowledge: partial?.knowledge,
     highlights: partial?.highlights,
+    explorer: partial?.explorer,
+    person: partial?.person,
+    place: partial?.place,
+    event: partial?.event,
+    map: partial?.map,
   };
 }
 

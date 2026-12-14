@@ -122,6 +122,10 @@ pub struct SpaceItemDetail {
     pub updated_at: Option<String>,
     #[serde(default)]
     pub note_refs: Vec<SpaceNoteRef>,
+    #[serde(default)]
+    pub reference_kind: Option<String>,
+    #[serde(default)]
+    pub reference_entity_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -380,6 +384,114 @@ pub struct WorkspaceExportPreview {
     pub lexical_count: u32,
     pub highlight_count: u32,
     pub expected_files: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrossReferenceHit {
+    pub to_ref: String,
+    pub votes: i64,
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse: u32,
+    pub verse_end: u32,
+    pub direction: String,
+    #[serde(default)]
+    pub display_text: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceEntityHit {
+    pub entity_kind: String,
+    pub entity_id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceSearchHit {
+    pub entity_kind: String,
+    pub entity_id: String,
+    pub title: String,
+    pub snippet: String,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceDiagnostics {
+    pub reference_schema_version: i64,
+    pub cross_reference_edges: u64,
+    pub cross_reference_unresolved: u64,
+    pub biblical_people: u64,
+    pub biblical_places: u64,
+    pub biblical_events: u64,
+    pub scripture_entity_refs: u64,
+    pub source_datasets: Vec<ReferenceSourceSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceSourceSummary {
+    pub id: String,
+    pub license: String,
+    pub attribution: String,
+    pub imported_row_count: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferencePersonDetail {
+    pub id: String,
+    pub display_name: String,
+    pub gender: Option<String>,
+    pub birth_year: Option<i64>,
+    pub death_year: Option<i64>,
+    pub description: Option<String>,
+    pub aliases: Vec<String>,
+    pub scripture_refs: Vec<ReferenceScriptureRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferencePlaceDetail {
+    pub id: String,
+    pub display_name: String,
+    pub place_type: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub description: Option<String>,
+    pub aliases: Vec<String>,
+    pub scripture_refs: Vec<ReferenceScriptureRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceEventDetail {
+    pub id: String,
+    pub title: String,
+    pub start_year: Option<i64>,
+    pub end_year: Option<i64>,
+    pub date_precision: Option<String>,
+    pub description: Option<String>,
+    pub period_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceScriptureRef {
+    pub osis_id: String,
+    pub chapter: u32,
+    pub verse: u32,
+    pub verse_end: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferencePlaceMapPoint {
+    pub id: String,
+    pub display_name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceHistoricalPeriod {
+    pub id: String,
+    pub label: String,
+    pub sort_order: i32,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

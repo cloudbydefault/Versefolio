@@ -9,9 +9,27 @@ export type CenterView =
   | "space"
   | "lexicon"
   | "knowledge"
-  | "highlights";
+  | "highlights"
+  | "explorer"
+  | "person"
+  | "place"
+  | "event"
+  | "map";
 
-export type ResearchTabKind = "scripture" | "search" | "lexicon" | "space" | "knowledge" | "highlights";
+export type ExplorerSubview = "people" | "places" | "maps" | "timeline" | "search";
+
+export type ResearchTabKind =
+  | "scripture"
+  | "search"
+  | "lexicon"
+  | "space"
+  | "knowledge"
+  | "highlights"
+  | "explorer"
+  | "person"
+  | "place"
+  | "event"
+  | "map";
 
 export const HIGHLIGHT_COLORS = ["gold", "blue", "sage", "rose", "lavender"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
@@ -46,6 +64,100 @@ export interface KnowledgeObjectPick {
   space_id: string | null;
   item_id: string | null;
   ref_label: string;
+}
+
+export interface CrossReferenceHit {
+  to_ref: string;
+  votes: number;
+  osis_id: string;
+  chapter: number;
+  verse: number;
+  verse_end: number;
+  direction: string;
+  display_text?: string | null;
+}
+
+export interface CrossReferencePage {
+  hits: CrossReferenceHit[];
+  total: number;
+}
+
+export interface ReferenceEntityHit {
+  entity_kind: string;
+  entity_id: string;
+  title: string;
+}
+
+export interface ReferenceSearchHit {
+  entity_kind: string;
+  entity_id: string;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
+export interface ReferenceScriptureRef {
+  osis_id: string;
+  chapter: number;
+  verse: number;
+  verse_end?: number | null;
+}
+
+export interface ReferencePersonDetail {
+  id: string;
+  display_name: string;
+  gender?: string | null;
+  birth_year?: number | null;
+  death_year?: number | null;
+  description?: string | null;
+  aliases: string[];
+  scripture_refs: ReferenceScriptureRef[];
+}
+
+export interface ReferencePlaceDetail {
+  id: string;
+  display_name: string;
+  place_type?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  description?: string | null;
+  aliases: string[];
+  scripture_refs: ReferenceScriptureRef[];
+}
+
+export interface ReferenceEventDetail {
+  id: string;
+  title: string;
+  start_year?: number | null;
+  end_year?: number | null;
+  date_precision?: string | null;
+  description?: string | null;
+  period_id?: string | null;
+}
+
+export interface ReferencePlaceMapPoint {
+  id: string;
+  display_name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ReferenceHistoricalPeriod {
+  id: string;
+  label: string;
+  sort_order: number;
+  description?: string | null;
+}
+
+export interface ReferenceDiagnostics {
+  reference_schema_version: number;
+  cross_reference_edges: number;
+  cross_reference_unresolved: number;
+  biblical_people: number;
+  biblical_places: number;
+  biblical_events: number;
+  scripture_entity_refs: number;
+  source_datasets: { id: string; license: string; attribution: string; imported_row_count?: number | null }[];
 }
 
 export interface RelatedStudyItem {
@@ -95,6 +207,16 @@ export interface ResearchTabHighlightsState {
   query: string;
 }
 
+export interface ResearchTabExplorerState {
+  subview: ExplorerSubview;
+  query: string;
+}
+
+export interface ResearchTabEntityState {
+  entityId: string;
+  title: string;
+}
+
 export interface ResearchTabSpaceState {
   spaceId: string | null;
   editingNoteId: string | null;
@@ -126,6 +248,11 @@ export interface ResearchTab {
   space?: ResearchTabSpaceState;
   knowledge?: ResearchTabKnowledgeState;
   highlights?: ResearchTabHighlightsState;
+  explorer?: ResearchTabExplorerState;
+  person?: ResearchTabEntityState;
+  place?: ResearchTabEntityState;
+  event?: ResearchTabEntityState;
+  map?: { focusPlaceId: string | null };
 }
 
 export interface ResearchSessionV1 {
@@ -262,7 +389,9 @@ export interface SpaceItemDetail {
   note: string | null;
   verses: SpaceItemVerse[];
   tags: string[];
-  item_kind?: "passage" | "lexical" | "note";
+  item_kind?: "passage" | "lexical" | "note" | "person" | "place" | "event";
+  reference_kind?: string | null;
+  reference_entity_id?: string | null;
   lexical_strong?: string | null;
   lexical_lemma?: string | null;
   lexical_language?: string | null;

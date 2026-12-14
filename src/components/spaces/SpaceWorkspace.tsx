@@ -9,7 +9,13 @@ import { SpaceItemList } from "./SpaceItemList";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
-export function SpaceWorkspace({ app }: { app: App }) {
+export function SpaceWorkspace({
+  app,
+  onNavigateVf,
+}: {
+  app: App;
+  onNavigateVf?: (uri: string) => void;
+}) {
   const [bulkTagOpen, setBulkTagOpen] = useState(false);
   const space = app.spaces.find((s) => s.id === app.activeSpaceId);
   const childSpaces = app.spaces.filter((s) => s.parent_id === space?.id);
@@ -20,7 +26,15 @@ export function SpaceWorkspace({ app }: { app: App }) {
 
   const filteredItems = app.spaceItems.filter((item) => {
     if (app.spaceItemFilter === "all") return true;
-    if (app.spaceItemFilter === "passage") return item.item_kind !== "lexical" && item.item_kind !== "note";
+    if (app.spaceItemFilter === "passage") {
+      return (
+        item.item_kind !== "lexical" &&
+        item.item_kind !== "note" &&
+        item.item_kind !== "person" &&
+        item.item_kind !== "place" &&
+        item.item_kind !== "event"
+      );
+    }
     return item.item_kind === app.spaceItemFilter;
   });
 
@@ -46,6 +60,7 @@ export function SpaceWorkspace({ app }: { app: App }) {
         registerSaveHandlers={app.registerNoteSaveHandlers}
         selectedRefs={app.selectedRefs}
         onAttachVerseRefs={(refs) => void app.attachVerseRefsToNote(editing.id, refs)}
+        onNavigateVf={onNavigateVf}
       />
       </div>
     );

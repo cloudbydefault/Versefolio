@@ -8,6 +8,8 @@ import { verseKey } from "../../types";
 import { TagChipEditor } from "../ui/TagChipEditor";
 import { Button, Input, Label, Textarea } from "../ui";
 import { RelatedStudiesPanel } from "./RelatedStudiesPanel";
+import { CrossReferencesPanel } from "../explorer/CrossReferencesPanel";
+import { ReferenceEntitiesPanel } from "../explorer/ReferenceEntitiesPanel";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -64,7 +66,7 @@ export function StudyInspector({
       </header>
       <div className="inspector-pane__body">
         {app.inspector.type === "selection" && app.selectedRefs.length > 0 && (
-          <SelectionInspector app={app} openRelated={openRelated} />
+          <SelectionInspector app={app} researchTabs={researchTabs} openRelated={openRelated} />
         )}
 
         {app.inspector.type === "space" && inspectorSpace && (
@@ -134,9 +136,11 @@ export function StudyInspector({
 
 function SelectionInspector({
   app,
+  researchTabs,
   openRelated,
 }: {
   app: App;
+  researchTabs: ResearchTabsApi;
   openRelated: (item: RelatedStudyItem) => void;
 }) {
   const first = app.selectedRefs[0];
@@ -161,7 +165,31 @@ function SelectionInspector({
         })}
       </ul>
       {first && (
-        <RelatedStudiesPanel title="Related studies" load={loadRelated} onOpen={openRelated} />
+        <>
+          <CrossReferencesPanel
+            verse={first}
+            editionId={first.edition_id}
+            onOpenVerse={(osisId, chapter, verse) =>
+              void (async () => {
+                await researchTabs.openOrActivate("scripture");
+                await app.navigateTo(osisId, chapter, verse);
+              })()
+            }
+          />
+          <ReferenceEntitiesPanel
+            verse={first}
+            entityKind="person"
+            title="People"
+            onOpenEntity={(_kind, id, label) => void researchTabs.openPersonTab(id, label)}
+          />
+          <ReferenceEntitiesPanel
+            verse={first}
+            entityKind="place"
+            title="Places"
+            onOpenEntity={(_kind, id, label) => void researchTabs.openPlaceTab(id, label)}
+          />
+          <RelatedStudiesPanel title="Related studies" load={loadRelated} onOpen={openRelated} />
+        </>
       )}
       <Label>Add to Space</Label>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
@@ -334,6 +362,14 @@ function ItemInspectorPanel({
     <FormBlock title="Capture">
       {item.item_kind === "lexical" && (
         <p className="vf-mono">{item.lexical_strong}</p>
+      )}
+      {(item.item_kind === "person" ||
+        item.item_kind === "place" ||
+        item.item_kind === "event") && (
+        <p>
+          <span className="vf-badge vf-badge--match">{item.item_kind}</span>{" "}
+          {item.title ?? item.reference_entity_id}
+        </p>
       )}
       {item.verses.map((v) => (
         <header key={verseKey(v)} className="capture-card__ref" style={{ marginBottom: 8 }}>

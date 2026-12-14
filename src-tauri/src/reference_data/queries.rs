@@ -1,0 +1,379 @@
+use crate::error::AppResult;
+use crate::models::{
+    CrossReferenceHit, ReferenceEntityHit, ReferenceEventDetail, ReferenceHistoricalPeriod,
+    ReferencePersonDetail, ReferencePlaceDetail, ReferencePlaceMapPoint, ReferenceScriptureRef,
+    ReferenceSearchHit,
+};
+use rusqlite::{params, Connection};
+
+pub fn cross_references_from_verse(
+    conn: &Connection,
+    osis_id: &str,
+    chapter: u32,
+    verse: u32,
+    offset: u32,
+    limit: u32,
+    sort: &str,
+) -> AppResult<(Vec<CrossReferenceHit>, u32)> {
+    let lim = limit.max(1).min(100) as i64;
+    let off = offset as i64;
+    let order = if sort == "canonical" {
+        "ORDER BY to_osis_id, to_chapter, to_verse"
+    } else {
+        "ORDER BY votes DESC"
+    };
+    let total: u32 = conn.query_row(
+        "SELECT COUNT(*) FROM cross_reference_edges
+         WHERE from_osis_id=?1 AND from_chapter=?2 AND from_verse=?3 AND resolve_status='ok'",
+        params![osis_id, chapter, verse],
+        |r| r.get(0),
+    )?;
+    let sql = format!(
+        "SELECT to_ref, votes, to_osis_id, to_chapter, to_verse, to_verse_end
+         FROM cross_reference_edges
+         WHERE from_osis_id=?1 AND from_chapter=?2 AND from_verse=?3 AND resolve_status='ok'
+         {order} LIMIT ?4 OFFSET ?5"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![osis_id, chapter, verse, lim, off], |row| {
+        Ok(CrossReferenceHit {
+            to_ref: row.get(0)?,
+            votes: row.get(1)?,
+            osis_id: row.get(2)?,
+            chapter: row.get::<_, u32>(3)?,
+            verse: row.get::<_, u32>(4)?,
+            verse_end: row.get::<_, Option<u32>>(5)?.unwrap_or(row.get(4)?),
+            direction: "outgoing".into(),
+            display_text: None,
+        })
+    })?;
+    Ok((rows.collect::<Result<Vec<_>, _>>()?, total))
+}
+
+pub fn cross_references_to_verse(
+    conn: &Connection,
+    osis_id: &str,
+    chapter: u32,
+    verse: u32,
+    limit: u32,
+) -> AppResult<Vec<CrossReferenceHit>> {
+    let lim = limit.max(1).min(50) as i64;
+    let mut stmt = conn.prepare(
+        "SELECT from_ref, votes, from_osis_id, from_chapter, from_verse, from_verse_end
+         FROM cross_reference_edges
+         WHERE to_osis_id=?1 AND to_chapter=?2 AND to_verse <= ?3 AND COALESCE(to_verse_end, to_verse) >= ?3
+           AND resolve_status='ok'
+         ORDER BY votes DESC LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(params![osis_id, chapter, verse, lim], |row| {
+        Ok(CrossReferenceHit {
+            to_ref: row.get(0)?,
+            votes: row.get(1)?,
+            osis_id: row.get(2)?,
+            chapter: row.get::<_, u32>(3)?,
+            verse: row.get::<_, u32>(4)?,
+            verse_end: row.get::<_, Option<u32>>(5)?.unwrap_or(row.get(4)?),
+            direction: "incoming".into(),
+            display_text: None,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn entities_at_verse(
+    conn: &Connection,
+    osis_id: &str,
+    chapter: u32,
+    verse: u32,
+    entity_kind: Option<&str>,
+) -> AppResult<Vec<ReferenceEntityHit>> {
+    let mut sql = String::from(
+        "SELECT r.entity_kind, r.entity_id,
+                COALESCE(p.display_name, pl.display_name, e.title, r.entity_id)
+         FROM scripture_entity_refs r
+         LEFT JOIN biblical_people p ON r.entity_kind='person' AND p.id=r.entity_id
+         LEFT JOIN biblical_places pl ON r.entity_kind='place' AND pl.id=r.entity_id
+         LEFT JOIN biblical_events e ON r.entity_kind='event' AND e.id=r.entity_id
+         WHERE r.osis_id=?1 AND r.chapter=?2 AND r.verse <= ?3 AND COALESCE(r.verse_end, r.verse) >= ?3",
+    );
+    if entity_kind.is_some() {
+        sql.push_str(" AND r.entity_kind=?4");
+    }
+    let mut stmt = conn.prepare(&sql)?;
+    let map_row = |row: &rusqlite::Row<'_>| {
+        Ok(ReferenceEntityHit {
+            entity_kind: row.get(0)?,
+            entity_id: row.get(1)?,
+            title: row.get(2)?,
+        })
+    };
+    let rows = if let Some(k) = entity_kind {
+        stmt.query_map(params![osis_id, chapter, verse, k], map_row)?
+    } else {
+        stmt.query_map(params![osis_id, chapter, verse], map_row)?
+    };
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn reference_search(
+    conn: &Connection,
+    query: &str,
+    kinds: Option<&[String]>,
+    limit: u32,
+) -> AppResult<Vec<ReferenceSearchHit>> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(vec![]);
+    }
+    let fts_q = q
+        .split_whitespace()
+        .map(|t| format!("{t}*"))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    let lim = limit.max(1).min(80) as i64;
+    let mut hits: Vec<ReferenceSearchHit> = conn
+        .prepare(
+            "SELECT entity_kind, entity_id, title, snippet(reference_search_fts, 2, '', '', '…', 20), bm25(reference_search_fts)
+             FROM reference_search_fts WHERE reference_search_fts MATCH ?1 ORDER BY bm25(reference_search_fts) LIMIT ?2",
+        )?
+        .query_map(params![fts_q, lim], |row| {
+            Ok(ReferenceSearchHit {
+                entity_kind: row.get(0)?,
+                entity_id: row.get(1)?,
+                title: row.get(2)?,
+                snippet: row.get(3)?,
+                score: row.get(4)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some(kinds) = kinds {
+        if !kinds.is_empty() {
+            hits.retain(|h| kinds.iter().any(|k| k == &h.entity_kind));
+        }
+    }
+    Ok(hits)
+}
+
+fn load_entity_aliases(
+    conn: &Connection,
+    table: &str,
+    id_column: &str,
+    entity_id: &str,
+) -> AppResult<Vec<String>> {
+    let sql = format!("SELECT alias FROM {table} WHERE {id_column} = ?1 ORDER BY alias");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![entity_id], |row| row.get(0))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn scripture_refs_for_entity(
+    conn: &Connection,
+    entity_kind: &str,
+    entity_id: &str,
+    limit: u32,
+) -> AppResult<Vec<ReferenceScriptureRef>> {
+    let lim = limit.max(1).min(200) as i64;
+    let mut stmt = conn.prepare(
+        "SELECT osis_id, chapter, verse, verse_end FROM scripture_entity_refs
+         WHERE entity_kind = ?1 AND entity_id = ?2 AND resolve_status = 'ok'
+         ORDER BY osis_id, chapter, verse LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(params![entity_kind, entity_id, lim], |row| {
+        Ok(ReferenceScriptureRef {
+            osis_id: row.get(0)?,
+            chapter: row.get::<_, u32>(1)?,
+            verse: row.get::<_, u32>(2)?,
+            verse_end: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn person_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePersonDetail>> {
+    let row = conn.query_row(
+        "SELECT id, display_name, gender, birth_year, death_year, description
+         FROM biblical_people WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        },
+    );
+    let (id, display_name, gender, birth_year, death_year, description) = match row {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let aliases = load_entity_aliases(conn, "person_aliases", "person_id", &id)?;
+    let scripture_refs = scripture_refs_for_entity(conn, "person", &id, 80)?;
+    Ok(Some(ReferencePersonDetail {
+        id,
+        display_name,
+        gender,
+        birth_year,
+        death_year,
+        description,
+        aliases,
+        scripture_refs,
+    }))
+}
+
+pub fn place_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePlaceDetail>> {
+    let row = conn.query_row(
+        "SELECT id, display_name, place_type, latitude, longitude, description
+         FROM biblical_places WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, Option<f64>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        },
+    );
+    let (id, display_name, place_type, latitude, longitude, description) = match row {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let aliases = load_entity_aliases(conn, "place_aliases", "place_id", &id)?;
+    let scripture_refs = scripture_refs_for_entity(conn, "place", &id, 80)?;
+    Ok(Some(ReferencePlaceDetail {
+        id,
+        display_name,
+        place_type,
+        latitude,
+        longitude,
+        description,
+        aliases,
+        scripture_refs,
+    }))
+}
+
+pub fn event_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferenceEventDetail>> {
+    let row = conn.query_row(
+        "SELECT id, title, start_year, end_year, date_precision, description, period_id
+         FROM biblical_events WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(ReferenceEventDetail {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                start_year: row.get(2)?,
+                end_year: row.get(3)?,
+                date_precision: row.get(4)?,
+                description: row.get(5)?,
+                period_id: row.get(6)?,
+            })
+        },
+    );
+    match row {
+        Ok(d) => Ok(Some(d)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn places_with_coordinates(conn: &Connection, limit: u32) -> AppResult<Vec<ReferencePlaceMapPoint>> {
+    let lim = limit.max(1).min(2000) as i64;
+    let mut stmt = conn.prepare(
+        "SELECT id, display_name, latitude, longitude FROM biblical_places
+         WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+         ORDER BY name_sort LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(params![lim], |row| {
+        Ok(ReferencePlaceMapPoint {
+            id: row.get(0)?,
+            display_name: row.get(1)?,
+            latitude: row.get(2)?,
+            longitude: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn browse_entities(
+    conn: &Connection,
+    entity_kind: &str,
+    query: Option<&str>,
+    limit: u32,
+) -> AppResult<Vec<ReferenceSearchHit>> {
+    let q = query.map(|s| s.trim()).filter(|s| !s.is_empty());
+    if q.is_some() {
+        return reference_search(conn, q.unwrap(), Some(&[entity_kind.to_string()]), limit);
+    }
+    let lim = limit.max(1).min(120) as i64;
+    let (sql, kind) = match entity_kind {
+        "person" => (
+            "SELECT 'person', id, display_name, '', 0.0 FROM biblical_people ORDER BY name_sort LIMIT ?1",
+            "person",
+        ),
+        "place" => (
+            "SELECT 'place', id, display_name, '', 0.0 FROM biblical_places ORDER BY name_sort LIMIT ?1",
+            "place",
+        ),
+        "event" => (
+            "SELECT 'event', id, title, '', 0.0 FROM biblical_events ORDER BY title_sort LIMIT ?1",
+            "event",
+        ),
+        _ => return Ok(vec![]),
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(params![lim], |row| {
+        Ok(ReferenceSearchHit {
+            entity_kind: kind.to_string(),
+            entity_id: row.get(1)?,
+            title: row.get(2)?,
+            snippet: row.get(3)?,
+            score: row.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn timeline_periods(conn: &Connection) -> AppResult<Vec<ReferenceHistoricalPeriod>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, label, sort_order, description FROM historical_periods ORDER BY sort_order",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(ReferenceHistoricalPeriod {
+            id: row.get(0)?,
+            label: row.get(1)?,
+            sort_order: row.get(2)?,
+            description: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn timeline_events(conn: &Connection, limit: u32) -> AppResult<Vec<ReferenceEventDetail>> {
+    let lim = limit.max(1).min(500) as i64;
+    let mut stmt = conn.prepare(
+        "SELECT id, title, start_year, end_year, date_precision, description, period_id
+         FROM biblical_events
+         WHERE start_year IS NOT NULL
+         ORDER BY start_year, title_sort
+         LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(params![lim], |row| {
+        Ok(ReferenceEventDetail {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            start_year: row.get(2)?,
+            end_year: row.get(3)?,
+            date_precision: row.get(4)?,
+            description: row.get(5)?,
+            period_id: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}

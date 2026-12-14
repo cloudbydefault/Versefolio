@@ -28,6 +28,7 @@ export function MarkdownNoteEditor({
   registerSaveHandlers,
   selectedRefs,
   onAttachVerseRefs,
+  onNavigateVf,
 }: {
   item: SpaceItemDetail;
   breadcrumb?: SpaceSummary[];
@@ -41,6 +42,7 @@ export function MarkdownNoteEditor({
   registerSaveHandlers?: (flush: () => Promise<void>, cancel: () => void) => void;
   selectedRefs?: VerseRef[];
   onAttachVerseRefs?: (refs: VerseRef[]) => void;
+  onNavigateVf?: (uri: string) => void;
 }) {
   const [title, setTitle] = useState(item.title ?? "Untitled");
   const [body, setBody] = useState(item.body_markdown ?? "");
@@ -296,6 +298,8 @@ export function MarkdownNoteEditor({
               const t = e.target as HTMLElement;
               if (t.classList.contains("vf-research-link")) {
                 e.preventDefault();
+                const uri = t.getAttribute("data-vf-uri");
+                if (uri && onNavigateVf) onNavigateVf(uri);
               }
             }}
           />

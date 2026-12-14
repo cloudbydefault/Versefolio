@@ -134,6 +134,16 @@ pub fn upsert_item_doc(
                 ref_label.clone()
             }
         }
+        "person" | "place" | "event" => {
+            let t = detail
+                .title
+                .clone()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| detail.item_kind.clone());
+            ref_label = detail.reference_entity_id.clone().unwrap_or_default();
+            body = format!("{} {}", t, detail.note.clone().unwrap_or_default());
+            t
+        }
         _ => {
             for v in &detail.verses {
                 ref_label.push_str(&format!(

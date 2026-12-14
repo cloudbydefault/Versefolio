@@ -1,4 +1,6 @@
 use crate::corpus::activate::{prepare_scripture_database, resolve_bundled_corpus_path};
+use crate::reference::activate::prepare_reference_database;
+use crate::reference_data::schema::migrate_reference;
 use crate::corpus::manifest::read_corpus_manifest;
 use crate::db::{open_connection, open_readonly_connection};
 use crate::db::scripture::{corpus_label, fts5_available, is_demo_fixture, migrate_scripture};
@@ -17,8 +19,10 @@ use tauri::Manager;
 pub struct AppState {
     pub scripture: Mutex<Connection>,
     pub workspace: Mutex<Connection>,
+    pub reference: Mutex<Connection>,
     pub scripture_path: PathBuf,
     pub workspace_path: PathBuf,
+    pub reference_path: PathBuf,
     pub bundled_corpus_path: Option<PathBuf>,
     pub fts5_available: bool,
     pub corpus_upgrade_message: Option<String>,
@@ -36,6 +40,8 @@ impl AppState {
         std::fs::create_dir_all(&data_dir)?;
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");
+        let reference_path = data_dir.join("reference.sqlite");
+        prepare_reference_database(Some(app), &reference_path)?;
 
         let bundled_corpus_path = resolve_bundled_corpus_path(Some(app));
         let bundled_content_fingerprint = bundled_corpus_path.as_ref().and_then(|p| {
@@ -67,6 +73,7 @@ impl AppState {
         }
         let workspace = open_connection(&workspace_path)?;
         migrate_workspace(&workspace)?;
+        let reference = open_readonly_connection(&reference_path)?;
         if get_setting(&workspace, "default_edition_id")?.is_none() {
             set_setting(&workspace, "default_edition_id", "BSB")?;
         }
@@ -75,8 +82,10 @@ impl AppState {
         let state = Self {
             scripture: Mutex::new(scripture),
             workspace: Mutex::new(workspace),
+            reference: Mutex::new(reference),
             scripture_path,
             workspace_path,
+            reference_path,
             bundled_corpus_path,
             fts5_available: fts,
             corpus_upgrade_message: upgrade_message,

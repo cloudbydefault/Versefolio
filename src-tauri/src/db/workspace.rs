@@ -8,7 +8,33 @@ use rusqlite::{params, Connection};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-pub const WORKSPACE_SCHEMA_VERSION: i64 = 4;
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 5;
+
+pub(crate) const SPACE_ITEM_SELECT: &str = "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
+                lexical_language, lexical_label, title, body_markdown, updated_at, reference_kind, reference_entity_id";
+
+pub(crate) fn map_space_item_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceItemDetail> {
+    Ok(SpaceItemDetail {
+        id: row.get(0)?,
+        space_id: row.get(1)?,
+        sort_order: row.get(2)?,
+        edition_id: row.get(3)?,
+        note: row.get(4)?,
+        verses: vec![],
+        tags: vec![],
+        item_kind: row.get(5)?,
+        lexical_strong: row.get(6)?,
+        lexical_lemma: row.get(7)?,
+        lexical_language: row.get(8)?,
+        lexical_label: row.get(9)?,
+        title: row.get(10)?,
+        body_markdown: row.get(11)?,
+        updated_at: row.get(12)?,
+        reference_kind: row.get(13).ok(),
+        reference_entity_id: row.get(14).ok(),
+        note_refs: vec![],
+    })
+}
 
 pub fn read_workspace_schema_version(conn: &Connection) -> i64 {
     conn.query_row(
@@ -184,6 +210,24 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
             "UPDATE schema_meta SET value='4' WHERE key='workspace_schema_version'",
             [],
         )?;
+    }
+    let ver = read_workspace_schema_version(conn);
+    if ver < 5 {
+        migrate_workspace_v5(conn)?;
+        conn.execute(
+            "UPDATE schema_meta SET value='5' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn migrate_workspace_v5(conn: &Connection) -> AppResult<()> {
+    for sql in [
+        "ALTER TABLE space_items ADD COLUMN reference_kind TEXT",
+        "ALTER TABLE space_items ADD COLUMN reference_entity_id TEXT",
+    ] {
+        let _ = conn.execute(sql, []);
     }
     Ok(())
 }
@@ -438,42 +482,21 @@ pub fn list_space_items(
     workspace: &Connection,
     space_id: &str,
 ) -> AppResult<Vec<SpaceItemDetail>> {
-    let mut stmt = workspace.prepare(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
-                lexical_language, lexical_label, title, body_markdown, updated_at
-         FROM space_items
-         WHERE space_id = ?1
-         ORDER BY sort_order",
-    )?;
+    let sql = format!("{SPACE_ITEM_SELECT} FROM space_items WHERE space_id = ?1 ORDER BY sort_order");
+    let mut stmt = workspace.prepare(&sql)?;
     let rows = stmt.query_map(params![space_id], |row| {
         let id: String = row.get(0)?;
-        Ok((
-            id,
-            SpaceItemDetail {
-                id: String::new(),
-                space_id: row.get(1)?,
-                sort_order: row.get(2)?,
-                edition_id: row.get(3)?,
-                note: row.get(4)?,
-                verses: vec![],
-                tags: vec![],
-                item_kind: row.get(5)?,
-                lexical_strong: row.get(6)?,
-                lexical_lemma: row.get(7)?,
-                lexical_language: row.get(8)?,
-                lexical_label: row.get(9)?,
-                title: row.get(10)?,
-                body_markdown: row.get(11)?,
-                updated_at: row.get(12)?,
-                note_refs: vec![],
-            },
-        ))
+        let mut detail = map_space_item_row(row)?;
+        detail.id = String::new();
+        Ok((id, detail))
     })?;
     let mut items = Vec::new();
     for row in rows {
         let (id, mut detail) = row?;
         detail.id = id.clone();
-        if detail.item_kind != "note" {
+        if detail.item_kind != "note"
+            && !matches!(detail.item_kind.as_str(), "person" | "place" | "event")
+        {
             detail.verses = load_item_verses(scripture, workspace, &id)?;
         }
         detail.tags = load_item_tags(workspace, &id)?;
@@ -585,6 +608,8 @@ pub fn add_space_item(
         body_markdown: None,
         updated_at: Some(now.clone()),
         note_refs: vec![],
+        reference_kind: None,
+        reference_entity_id: None,
     };
     Ok(detail)
 }
@@ -595,44 +620,102 @@ pub fn get_space_item(
     item_id: &str,
 ) -> AppResult<SpaceItemDetail> {
     let mut detail = load_space_item(workspace, item_id)?;
-    if detail.item_kind != "note" {
+    if detail.item_kind != "note"
+        && !matches!(detail.item_kind.as_str(), "person" | "place" | "event")
+    {
         detail.verses = load_item_verses(scripture, workspace, item_id)?;
     }
     Ok(detail)
 }
 
 pub fn load_space_item(workspace: &Connection, item_id: &str) -> AppResult<SpaceItemDetail> {
-    let mut detail = workspace.query_row(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
-                lexical_language, lexical_label, title, body_markdown, updated_at
-         FROM space_items WHERE id = ?1",
-        params![item_id],
-        |row| {
-            Ok(SpaceItemDetail {
-                id: row.get(0)?,
-                space_id: row.get(1)?,
-                sort_order: row.get(2)?,
-                edition_id: row.get(3)?,
-                note: row.get(4)?,
-                verses: vec![],
-                tags: vec![],
-                item_kind: row.get(5)?,
-                lexical_strong: row.get(6)?,
-                lexical_lemma: row.get(7)?,
-                lexical_language: row.get(8)?,
-                lexical_label: row.get(9)?,
-                title: row.get(10)?,
-                body_markdown: row.get(11)?,
-                updated_at: row.get(12)?,
-                note_refs: vec![],
-            })
-        },
-    )?;
+    let sql = format!("{SPACE_ITEM_SELECT} FROM space_items WHERE id = ?1");
+    let mut detail = workspace.query_row(&sql, params![item_id], map_space_item_row)?;
     detail.tags = load_item_tags(workspace, &detail.id)?;
     if detail.item_kind == "note" {
         detail.note_refs = load_note_refs(workspace, &detail.id)?;
     }
     Ok(detail)
+}
+
+pub fn add_space_reference_item(
+    workspace: &Connection,
+    space_id: &str,
+    reference_kind: &str,
+    entity_id: &str,
+    title: Option<&str>,
+    note: Option<&str>,
+) -> AppResult<SpaceItemDetail> {
+    let kind = reference_kind.trim();
+    if !matches!(kind, "person" | "place" | "event") {
+        return Err(AppError::msg("reference_kind must be person, place, or event"));
+    }
+    let entity_id = entity_id.trim();
+    if entity_id.is_empty() {
+        return Err(AppError::msg("reference entity id required"));
+    }
+    let key = format!("ref:{kind}:{entity_id}");
+    let item_id = new_id("si");
+    let now = Utc::now().to_rfc3339();
+    let max_order: i32 = workspace.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) FROM space_items WHERE space_id = ?1",
+        params![space_id],
+        |row| row.get(0),
+    )?;
+    let sort_order = max_order + 1;
+    let tx = workspace.unchecked_transaction()?;
+    if tx
+        .query_row(
+            "SELECT COUNT(*) FROM space_items WHERE space_id = ?1 AND capture_key = ?2",
+            params![space_id, key],
+            |row| row.get::<_, i64>(0),
+        )?
+        > 0
+    {
+        return Err(AppError::msg("This reference profile is already captured in this Space"));
+    }
+    tx.execute(
+        "INSERT INTO space_items (
+            id, space_id, sort_order, edition_id, note, created_at, capture_key,
+            item_kind, title, reference_kind, reference_entity_id
+         ) VALUES (?1, ?2, ?3, 'reference', ?4, ?5, ?6, ?7, ?8, ?7, ?9)",
+        params![
+            item_id,
+            space_id,
+            sort_order,
+            note,
+            now,
+            key,
+            kind,
+            title,
+            entity_id,
+        ],
+    )?;
+    tx.execute(
+        "UPDATE spaces SET updated_at = ?1 WHERE id = ?2",
+        params![now, space_id],
+    )?;
+    tx.commit()?;
+    Ok(SpaceItemDetail {
+        id: item_id,
+        space_id: space_id.to_string(),
+        sort_order,
+        edition_id: "reference".into(),
+        note: note.map(str::to_string),
+        verses: vec![],
+        tags: vec![],
+        item_kind: kind.to_string(),
+        lexical_strong: None,
+        lexical_lemma: None,
+        lexical_language: None,
+        lexical_label: None,
+        title: title.map(str::to_string),
+        body_markdown: None,
+        updated_at: Some(now),
+        note_refs: vec![],
+        reference_kind: Some(kind.to_string()),
+        reference_entity_id: Some(entity_id.to_string()),
+    })
 }
 
 pub fn add_space_lexical_item(
@@ -710,6 +793,8 @@ pub fn add_space_lexical_item(
         body_markdown: None,
         updated_at: Some(now),
         note_refs: vec![],
+        reference_kind: None,
+        reference_entity_id: None,
     })
 }
 
@@ -730,33 +815,8 @@ pub fn remove_space_item(
     workspace: &Connection,
     item_id: &str,
 ) -> AppResult<SpaceItemDetail> {
-    let detail = workspace.query_row(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
-                lexical_language, lexical_label, title, body_markdown, updated_at
-         FROM space_items WHERE id = ?1",
-        params![item_id],
-        |row| {
-            Ok(SpaceItemDetail {
-                id: row.get(0)?,
-                space_id: row.get(1)?,
-                sort_order: row.get(2)?,
-                edition_id: row.get(3)?,
-                note: row.get(4)?,
-                verses: vec![],
-                tags: vec![],
-                item_kind: row.get(5)?,
-                lexical_strong: row.get(6)?,
-                lexical_lemma: row.get(7)?,
-                lexical_language: row.get(8)?,
-                lexical_label: row.get(9)?,
-                title: row.get(10)?,
-                body_markdown: row.get(11)?,
-                updated_at: row.get(12)?,
-                note_refs: vec![],
-            })
-        },
-    )?;
-    let mut full = detail;
+    let sql = format!("{SPACE_ITEM_SELECT} FROM space_items WHERE id = ?1");
+    let mut full = workspace.query_row(&sql, params![item_id], map_space_item_row)?;
     if full.item_kind != "note" {
         full.verses = load_item_verses(scripture, workspace, &full.id)?;
     } else {
@@ -790,6 +850,12 @@ pub fn restore_space_item(
         )
     } else if item.item_kind == "note" {
         format!("note:{}", item.id)
+    } else if matches!(item.item_kind.as_str(), "person" | "place" | "event") {
+        format!(
+            "ref:{}:{}",
+            item.reference_kind.as_deref().unwrap_or(&item.item_kind),
+            item.reference_entity_id.as_deref().unwrap_or("")
+        )
     } else {
         capture_key(&refs)
     };
@@ -798,8 +864,8 @@ pub fn restore_space_item(
         "INSERT INTO space_items (
             id, space_id, sort_order, edition_id, note, created_at, capture_key,
             item_kind, lexical_strong, lexical_lemma, lexical_language, lexical_label,
-            title, body_markdown, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            title, body_markdown, updated_at, reference_kind, reference_entity_id
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             item.id,
             item.space_id,
@@ -815,7 +881,9 @@ pub fn restore_space_item(
             item.lexical_label,
             item.title,
             item.body_markdown,
-            item.updated_at.as_deref().unwrap_or(&now)
+            item.updated_at.as_deref().unwrap_or(&now),
+            item.reference_kind,
+            item.reference_entity_id,
         ],
     )?;
     if item.item_kind == "note" {

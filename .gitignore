@@ -32,6 +32,7 @@ release/
 # Local databases and caches (never commit personal study data)
 *.sqlite
 *.sqlite3
+src-tauri/resources/reference.sqlite
 .data
 .cache
 
@@ -43,6 +44,12 @@ data/sources/usfm/
 data/sources/stepbible/_upstream/
 data/sources/stepbible/*.txt
 data/sources/sblgnt/_upstream/
+data/sources/reference/cross_references.txt
+data/sources/reference/cross-references.zip
+data/sources/reference/tipnr.txt
+data/sources/reference/*.zip
+data/sources/reference/Bible-Geocoding-Data-main/
+data/sources/reference/theographic-bible-metadata-master/
 data/generated/
 docs/_strongs_audit_data.txt
 *.sqlite-journal

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { verseKey } from "../../types";
@@ -17,6 +17,14 @@ import { LexiconWorkspace } from "./LexiconWorkspace";
 import { SpaceWorkspace } from "../spaces/SpaceWorkspace";
 import { HighlightsWorkspace } from "./HighlightsWorkspace";
 import { KnowledgeWorkspace } from "./KnowledgeWorkspace";
+import { BibleExplorerWorkspace } from "../explorer/BibleExplorerWorkspace";
+import {
+  EventProfileView,
+  PersonProfileView,
+  PlaceProfileView,
+} from "../explorer/EntityProfileView";
+import { ExplorerMapView } from "../explorer/ExplorerMapView";
+import type { ExplorerSubview } from "../../types";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -67,6 +75,11 @@ export function CenterWorkspace({
           {app.centerView === "lexicon" && "Lexicon"}
           {app.centerView === "knowledge" && "My Knowledge"}
           {app.centerView === "highlights" && "Highlights"}
+          {app.centerView === "explorer" && "Bible Explorer"}
+          {app.centerView === "person" && "Person"}
+          {app.centerView === "place" && "Place"}
+          {app.centerView === "event" && "Event"}
+          {app.centerView === "map" && "Map"}
           {app.centerView === "about" && "Library"}
         </div>
 
@@ -203,7 +216,44 @@ export function CenterWorkspace({
           <HighlightsWorkspace app={app} tabs={researchTabs} />
         )}
 
-        {!app.loading && app.centerView === "space" && <SpaceWorkspace app={app} />}
+        {!app.loading && app.centerView === "explorer" && (
+          <ExplorerHost app={app} tabs={researchTabs} />
+        )}
+
+        {!app.loading && app.centerView === "person" && researchTabs.activeTab?.person && (
+          <PersonProfileView
+            entityId={researchTabs.activeTab.person.entityId}
+            app={app}
+            tabs={researchTabs}
+          />
+        )}
+
+        {!app.loading && app.centerView === "place" && researchTabs.activeTab?.place && (
+          <PlaceProfileView
+            entityId={researchTabs.activeTab.place.entityId}
+            app={app}
+            tabs={researchTabs}
+          />
+        )}
+
+        {!app.loading && app.centerView === "event" && researchTabs.activeTab?.event && (
+          <EventProfileView
+            entityId={researchTabs.activeTab.event.entityId}
+            app={app}
+            tabs={researchTabs}
+          />
+        )}
+
+        {!app.loading && app.centerView === "map" && (
+          <ExplorerMapView
+            focusPlaceId={researchTabs.activeTab?.map?.focusPlaceId}
+            tabs={researchTabs}
+          />
+        )}
+
+        {!app.loading && app.centerView === "space" && (
+          <SpaceWorkspace app={app} onNavigateVf={(uri) => void researchTabs.navigateVfUri(uri)} />
+        )}
 
         {!app.loading && app.centerView === "tags" && (
           <div style={{ padding: 24 }}>
@@ -236,6 +286,24 @@ export function CenterWorkspace({
         )}
       </div>
     </section>
+  );
+}
+
+function ExplorerHost({ app, tabs }: { app: App; tabs: ResearchTabsApi }) {
+  const [subview, setSubview] = useState<ExplorerSubview>(tabs.explorerStateRef.current.subview);
+  useEffect(() => {
+    tabs.registerExplorerState({ subview, query: tabs.explorerStateRef.current.query });
+  }, [subview, tabs]);
+  return (
+    <BibleExplorerWorkspace
+      app={app}
+      tabs={tabs}
+      subview={subview}
+      onSubviewChange={(v) => {
+        setSubview(v);
+        tabs.openExplorerSubview(v);
+      }}
+    />
   );
 }
 

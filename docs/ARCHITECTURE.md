@@ -5,7 +5,8 @@
 - **Shell:** Tauri 2 (Rust) + React 19 + TypeScript + Vite
 - **Persistence:** Two SQLite files under the macOS application data directory:
   - `scripture.sqlite` — rebuildable corpus (bundled full BSB + LSG1910 after 0.1B)
-  - `workspace.sqlite` — user-owned Spaces, notes, tags, settings
+  - `workspace.sqlite` — user-owned Spaces, notes, tags, settings (v5 reference captures)
+  - `reference.sqlite` — redistributable cross-refs, people, places, events (read-only at runtime)
 
 ## Boundaries
 

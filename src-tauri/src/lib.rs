@@ -8,6 +8,7 @@ pub mod error;
 pub mod import;
 pub mod models;
 pub mod reference;
+pub mod reference_data;
 pub mod search;
 mod state;
 
@@ -59,6 +60,7 @@ pub fn run() {
             commands::spaces_items,
             commands::spaces_add_item,
             commands::spaces_add_lexical_item,
+            commands::spaces_add_reference_item,
             commands::spaces_update_item_note,
             commands::spaces_remove_item,
             commands::spaces_restore_item,
@@ -102,6 +104,18 @@ pub fn run() {
             commands::workspace_phase_c::backlinks_for_note_cmd,
             commands::workspace_phase_c::workspace_export_preview_cmd,
             commands::workspace_phase_c::workspace_export_run,
+            commands::reference_cmds::reference_cross_references,
+            commands::reference_cmds::reference_cross_references_incoming,
+            commands::reference_cmds::reference_entities_at_verse,
+            commands::reference_cmds::reference_explorer_search,
+            commands::reference_cmds::reference_diagnostics,
+            commands::reference_cmds::reference_person_detail,
+            commands::reference_cmds::reference_place_detail,
+            commands::reference_cmds::reference_event_detail,
+            commands::reference_cmds::reference_places_map_points,
+            commands::reference_cmds::reference_entity_browse,
+            commands::reference_cmds::reference_timeline_periods,
+            commands::reference_cmds::reference_timeline_events,
             commands::settings_get,
             commands::settings_set,
             commands::edition_has_translation_strong,

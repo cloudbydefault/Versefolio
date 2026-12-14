@@ -6,6 +6,7 @@
 
 - Spaces (hierarchy), captures, standalone notes, tags, ordering
 - Verse **highlights** and personal knowledge FTS content (schema v4)
+- **Reference captures** (`reference_kind`, `reference_entity_id` on space items, schema v5)
 - Workspace `settings` (including research tab session, theme, reading settings, search history, inspector state)
 
 ## What is excluded

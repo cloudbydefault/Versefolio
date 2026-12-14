@@ -45,6 +45,8 @@ pub fn create_standalone_note(
         body_markdown: Some(String::new()),
         updated_at: Some(now),
         note_refs: vec![],
+        reference_kind: None,
+        reference_entity_id: None,
     })
 }
 
@@ -128,6 +130,8 @@ fn load_note_item(conn: &Connection, item_id: &str) -> AppResult<SpaceItemDetail
                 body_markdown: row.get(6)?,
                 updated_at: row.get(7)?,
                 note_refs: vec![],
+                reference_kind: None,
+                reference_entity_id: None,
             })
         },
     )?;

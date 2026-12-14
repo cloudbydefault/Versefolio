@@ -240,7 +240,19 @@ function SpaceItemCard({
           <p className="capture-card__text vf-mono">{item.lexical_strong}</p>
         </>
       )}
-      {item.item_kind !== "lexical" && item.item_kind !== "note" &&
+      {(item.item_kind === "person" ||
+        item.item_kind === "place" ||
+        item.item_kind === "event") && (
+        <header className="capture-card__ref">
+          <h3>{item.title ?? item.reference_entity_id}</h3>
+          <span className="capture-card__edition vf-badge vf-badge--match">{item.item_kind}</span>
+        </header>
+      )}
+      {item.item_kind !== "lexical" &&
+        item.item_kind !== "note" &&
+        item.item_kind !== "person" &&
+        item.item_kind !== "place" &&
+        item.item_kind !== "event" &&
         item.verses.map((v) => (
           <hgroup
             key={verseKey(v)}

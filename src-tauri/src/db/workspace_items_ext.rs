@@ -119,6 +119,26 @@ fn copy_item_to_space(
         copied.tags = detail.tags;
         return Ok(copied);
     }
+    if matches!(detail.item_kind.as_str(), "person" | "place" | "event") {
+        let rk = detail
+            .reference_kind
+            .as_deref()
+            .unwrap_or(detail.item_kind.as_str());
+        let eid = detail.reference_entity_id.clone().unwrap_or_default();
+        let mut copied = crate::db::workspace::add_space_reference_item(
+            workspace,
+            dest_space_id,
+            rk,
+            &eid,
+            detail.title.as_deref(),
+            detail.note.as_deref(),
+        )?;
+        if !detail.tags.is_empty() {
+            crate::db::workspace::set_item_tags(workspace, &copied.id, &detail.tags)?;
+        }
+        copied.tags = detail.tags;
+        return Ok(copied);
+    }
     if detail.item_kind == "lexical" {
         let strong = detail.lexical_strong.clone().unwrap_or_default();
         let mut copied = crate::db::workspace::add_space_lexical_item(
@@ -181,32 +201,11 @@ fn copy_item_to_space(
 }
 
 fn load_item_brief(conn: &Connection, item_id: &str) -> AppResult<SpaceItemDetail> {
-    let mut detail = conn.query_row(
-        "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
-                lexical_language, lexical_label, title, body_markdown, updated_at
-         FROM space_items WHERE id = ?1",
-        params![item_id],
-        |row| {
-            Ok(SpaceItemDetail {
-                id: row.get(0)?,
-                space_id: row.get(1)?,
-                sort_order: row.get(2)?,
-                edition_id: row.get(3)?,
-                note: row.get(4)?,
-                verses: vec![],
-                tags: vec![],
-                item_kind: row.get(5)?,
-                lexical_strong: row.get(6)?,
-                lexical_lemma: row.get(7)?,
-                lexical_language: row.get(8)?,
-                lexical_label: row.get(9)?,
-                title: row.get(10)?,
-                body_markdown: row.get(11)?,
-                updated_at: row.get(12)?,
-                note_refs: vec![],
-            })
-        },
-    )?;
+    let sql = format!(
+        "{} FROM space_items WHERE id = ?1",
+        crate::db::workspace::SPACE_ITEM_SELECT
+    );
+    let mut detail = conn.query_row(&sql, params![item_id], crate::db::workspace::map_space_item_row)?;
     detail.tags = crate::db::workspace::load_item_tags(conn, item_id)?;
     if detail.item_kind == "note" {
         detail.note_refs = load_note_refs(conn, item_id)?;

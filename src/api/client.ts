@@ -32,6 +32,15 @@ import type {
   RelatedStudyItem,
   WorkspaceExportPreview,
   WorkspaceExportResult,
+  CrossReferencePage,
+  ReferenceEntityHit,
+  ReferenceSearchHit,
+  ReferenceDiagnostics,
+  ReferencePersonDetail,
+  ReferencePlaceDetail,
+  ReferenceEventDetail,
+  ReferencePlaceMapPoint,
+  ReferenceHistoricalPeriod,
 } from "../types";
 
 export const api = {
@@ -356,5 +365,84 @@ export const api = {
       destination,
       spaceId: spaceId ?? null,
       includeDescendants: includeDescendants ?? null,
+    }),
+  referenceCrossReferences: (
+    osisId: string,
+    chapter: number,
+    verse: number,
+    editionId: string,
+    opts?: { sort?: "votes" | "canonical"; offset?: number; limit?: number },
+  ) =>
+    invoke<CrossReferencePage>("reference_cross_references", {
+      osisId,
+      chapter,
+      verse,
+      editionId,
+      sort: opts?.sort ?? null,
+      offset: opts?.offset ?? null,
+      limit: opts?.limit ?? null,
+    }),
+  referenceCrossReferencesIncoming: (
+    osisId: string,
+    chapter: number,
+    verse: number,
+    limit?: number,
+  ) =>
+    invoke<import("../types").CrossReferenceHit[]>("reference_cross_references_incoming", {
+      osisId,
+      chapter,
+      verse,
+      limit: limit ?? null,
+    }),
+  referenceEntitiesAtVerse: (
+    osisId: string,
+    chapter: number,
+    verse: number,
+    entityKind?: string,
+  ) =>
+    invoke<ReferenceEntityHit[]>("reference_entities_at_verse", {
+      osisId,
+      chapter,
+      verse,
+      entityKind: entityKind ?? null,
+    }),
+  referenceExplorerSearch: (query: string, kinds?: string[], limit?: number) =>
+    invoke<ReferenceSearchHit[]>("reference_explorer_search", {
+      query,
+      kinds: kinds ?? null,
+      limit: limit ?? null,
+    }),
+  referenceDiagnostics: () => invoke<ReferenceDiagnostics>("reference_diagnostics"),
+  referencePersonDetail: (id: string) =>
+    invoke<ReferencePersonDetail | null>("reference_person_detail", { id }),
+  referencePlaceDetail: (id: string) =>
+    invoke<ReferencePlaceDetail | null>("reference_place_detail", { id }),
+  referenceEventDetail: (id: string) =>
+    invoke<ReferenceEventDetail | null>("reference_event_detail", { id }),
+  referencePlacesMapPoints: (limit?: number) =>
+    invoke<ReferencePlaceMapPoint[]>("reference_places_map_points", { limit: limit ?? null }),
+  referenceEntityBrowse: (entityKind: string, query?: string, limit?: number) =>
+    invoke<ReferenceSearchHit[]>("reference_entity_browse", {
+      entityKind,
+      query: query ?? null,
+      limit: limit ?? null,
+    }),
+  referenceTimelinePeriods: () =>
+    invoke<ReferenceHistoricalPeriod[]>("reference_timeline_periods"),
+  referenceTimelineEvents: (limit?: number) =>
+    invoke<ReferenceEventDetail[]>("reference_timeline_events", { limit: limit ?? null }),
+  spacesAddReferenceItem: (
+    spaceId: string,
+    referenceKind: string,
+    referenceEntityId: string,
+    title?: string,
+    note?: string,
+  ) =>
+    invoke<SpaceItemDetail>("spaces_add_reference_item", {
+      spaceId,
+      referenceKind,
+      referenceEntityId,
+      title: title ?? null,
+      note: note ?? null,
     }),
 };
