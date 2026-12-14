@@ -9,6 +9,7 @@ import { OlScriptureReader } from "../reader/OlScriptureReader";
 import { ReadingSettingsPopover } from "../reader/ReadingSettingsPopover";
 import { SelectionToolbar } from "../reader/SelectionToolbar";
 import { Button, Input, Select } from "../ui";
+import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { AboutPanel } from "./AboutPanel";
 import { LexiconWorkspace } from "./LexiconWorkspace";
 
@@ -30,7 +31,13 @@ const READING_MODES: {
   { id: "interlinear", label: "Interlinear" },
 ];
 
-export function CenterWorkspace({ app }: { app: App }) {
+export function CenterWorkspace({
+  app,
+  annotationOp,
+}: {
+  app: App;
+  annotationOp: AnnotationOperationApi;
+}) {
   const { settings, setSettings } = useReadingSettings();
 
   const editionLabel = app.editionId === "LSG1910" ? "Louis Segond 1910" : "Berean Standard Bible";
@@ -185,7 +192,11 @@ export function CenterWorkspace({ app }: { app: App }) {
         )}
 
         {!app.loading && app.centerView === "about" && (
-          <AboutPanel init={app.init} onAnnotationsChanged={app.refreshEditionStrongAvailability} />
+          <AboutPanel
+            init={app.init}
+            annotationOp={annotationOp}
+            onAnnotationsChanged={app.refreshEditionStrongAvailability}
+          />
         )}
       </div>
     </section>

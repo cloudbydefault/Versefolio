@@ -7,6 +7,8 @@ use crate::db::lexical::{
 use crate::db::translation_annotations::{
     clear_edition, edition_has_annotations, edition_status, import_jsonl, list_chapter_annotations,
 };
+
+pub mod annotation_ops;
 use crate::models::TranslationAnnotationValidation;
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
@@ -445,67 +447,24 @@ pub fn read_translation_annotations(
     list_chapter_annotations(&conn, &edition_id, &osis_id, chapter).map_err(|e| e.to_string())
 }
 
-/// Optional local import of word-level Strong markup (JSONL); not bundled in release builds.
+/// Deprecated: blocks the UI on large JSONL. Use [annotation_operation_replace].
 #[tauri::command]
 pub fn import_translation_annotations_jsonl(
-    edition_id: String,
-    path: String,
-    state: State<'_, AppState>,
+    _edition_id: String,
+    _path: String,
+    _state: State<'_, AppState>,
 ) -> Result<u64, String> {
-    let conn = state.scripture.lock().unwrap();
-    let validation = crate::db::translation_annotations::validate_jsonl_with_corpus(
-        &conn,
-        std::path::Path::new(&path),
-        &edition_id,
-    )
-    .map_err(|e| e.to_string())?;
-    let n = import_jsonl(&conn, &edition_id, std::path::Path::new(&path))
-        .map_err(|e| e.to_string())?;
-    let workspace = state.workspace.lock().unwrap();
-    let prov = serde_json::json!({
-        "edition_id": edition_id,
-        "path": path,
-        "imported_count": n,
-        "imported_at": chrono::Utc::now().to_rfc3339(),
-    });
-    crate::db::workspace::set_setting(
-        &workspace,
-        &format!("translation_import:{edition_id}"),
-        &prov.to_string(),
-    )
-    .map_err(|e| e.to_string())?;
-    let source_records = validation
-        .corpus_check
-        .as_ref()
-        .map(|c| c.source_annotation_records)
-        .unwrap_or(validation.annotated_word_count);
-    crate::db::workspace::set_setting(
-        &workspace,
-        &format!("translation_import_meta:{edition_id}"),
-        &serde_json::json!({
-            "source_annotation_records": source_records,
-            "reader_usable_words": n,
-            "imported_at": chrono::Utc::now().to_rfc3339(),
-        })
-        .to_string(),
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(n)
+    Err("Use annotation_operation_validate and annotation_operation_replace for local LSG JSONL.".into())
 }
 
+/// Deprecated: blocks the UI on large JSONL. Use [annotation_operation_validate].
 #[tauri::command]
 pub fn validate_translation_annotations_jsonl(
-    edition_id: String,
-    path: String,
-    state: State<'_, AppState>,
+    _edition_id: String,
+    _path: String,
+    _state: State<'_, AppState>,
 ) -> Result<TranslationAnnotationValidation, String> {
-    let conn = state.scripture.lock().unwrap();
-    crate::db::translation_annotations::validate_jsonl_with_corpus(
-        &conn,
-        std::path::Path::new(&path),
-        &edition_id,
-    )
-    .map_err(|e| e.to_string())
+    Err("Use annotation_operation_validate for local LSG JSONL.".into())
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+pub mod annotation_operation;
 mod commands;
 pub mod corpus;
 pub mod db;
@@ -8,7 +9,9 @@ pub mod reference;
 pub mod search;
 mod state;
 
+use annotation_operation::AnnotationOperationHub;
 use state::AppState;
+use std::sync::Arc;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -18,6 +21,7 @@ pub fn run() {
         .setup(|app| {
             let state = AppState::initialize(app)?;
             app.manage(state);
+            app.manage(Arc::new(AnnotationOperationHub::new()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -61,6 +65,12 @@ pub fn run() {
             commands::validate_translation_annotations_jsonl,
             commands::remove_translation_annotations,
             commands::translation_annotations_status,
+            commands::annotation_ops::annotation_operation_validate,
+            commands::annotation_ops::annotation_operation_replace,
+            commands::annotation_ops::annotation_operation_remove,
+            commands::annotation_ops::annotation_operation_cancel,
+            commands::annotation_ops::annotation_operation_status,
+            commands::annotation_ops::annotation_operation_last_validation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -14,6 +14,7 @@ import type {
   LexiconEntry,
   LexiconOccurrence,
   OlToken,
+  AnnotationOperationProgress,
   TranslationAnnotationEditionStatus,
   TranslationAnnotationValidation,
   TranslationWordAnnotation,
@@ -118,13 +119,17 @@ export const api = {
       osisId,
       chapter,
     }),
-  importTranslationAnnotationsJsonl: (editionId: string, path: string) =>
-    invoke<number>("import_translation_annotations_jsonl", { editionId, path }),
-  validateTranslationAnnotationsJsonl: (editionId: string, path: string) =>
-    invoke<TranslationAnnotationValidation>("validate_translation_annotations_jsonl", {
-      editionId,
-      path,
-    }),
+  annotationOperationStatus: () =>
+    invoke<AnnotationOperationProgress | null>("annotation_operation_status"),
+  annotationOperationValidate: (editionId: string, path: string) =>
+    invoke<string>("annotation_operation_validate", { editionId, path }),
+  annotationOperationReplace: (editionId: string, path: string) =>
+    invoke<string>("annotation_operation_replace", { editionId, path }),
+  annotationOperationRemove: (editionId: string) =>
+    invoke<string>("annotation_operation_remove", { editionId }),
+  annotationOperationCancel: () => invoke<void>("annotation_operation_cancel"),
+  annotationOperationLastValidation: () =>
+    invoke<TranslationAnnotationValidation | null>("annotation_operation_last_validation"),
   removeTranslationAnnotations: (editionId: string) =>
     invoke<number>("remove_translation_annotations", { editionId }),
   translationAnnotationsStatus: (editionId: string) =>

@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { AppInitStatus, LibraryDiagnostics } from "../../types";
+import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { LibraryAnnotationsPanel } from "./LibraryAnnotationsPanel";
 
 export function AboutPanel({
   init,
+  annotationOp,
   onAnnotationsChanged,
 }: {
   init: AppInitStatus | null;
+  annotationOp: AnnotationOperationApi;
   onAnnotationsChanged?: () => void;
 }) {
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
@@ -103,7 +106,11 @@ export function AboutPanel({
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
-      <LibraryAnnotationsPanel isDemoFixture={init.is_demo_fixture} onImported={() => onAnnotationsChanged?.()} />
+      <LibraryAnnotationsPanel
+        isDemoFixture={init.is_demo_fixture}
+        annotationOp={annotationOp}
+        onImported={() => onAnnotationsChanged?.()}
+      />
       <p style={{ marginTop: 24 }}>
         Source manifests, licenses, and USFM layout are documented in <code>docs/SOURCES.md</code>.
       </p>

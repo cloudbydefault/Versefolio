@@ -1,10 +1,12 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
+import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import type {
   TranslationAnnotationEditionStatus,
   TranslationAnnotationValidation,
 } from "../../types";
+import { AnnotationOperationPanel } from "./AnnotationOperationPanel";
 import { Button } from "../ui";
 
 const LSG_EDITION = "LSG1910";
@@ -12,16 +14,18 @@ const LSG_EDITION = "LSG1910";
 export function LibraryAnnotationsPanel({
   isDemoFixture,
   onImported,
+  annotationOp,
 }: {
   isDemoFixture: boolean;
   onImported: () => void;
+  annotationOp: AnnotationOperationApi;
 }) {
   const [status, setStatus] = useState<TranslationAnnotationEditionStatus | null>(null);
   const [path, setPath] = useState("");
   const [validation, setValidation] = useState<TranslationAnnotationValidation | null>(null);
   const [permission, setPermission] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const { progress, running } = annotationOp;
 
   const refreshStatus = useCallback(() => {
     void api
@@ -33,6 +37,41 @@ export function LibraryAnnotationsPanel({
   useEffect(() => {
     refreshStatus();
   }, [refreshStatus]);
+
+  useEffect(() => {
+    if (!progress?.done) {
+      return;
+    }
+    if (progress.kind === "validate") {
+      if (progress.success) {
+        void annotationOp.fetchLastValidation().then((v) => {
+          setValidation(v);
+          if (v && !v.valid) {
+            setMessage("Validation failed — see errors below.");
+          } else if (v?.valid) {
+            setMessage("Validation complete. Confirm replacement when ready.");
+          }
+        });
+      } else if (progress.error) {
+        setMessage(progress.error);
+        setValidation(null);
+      }
+    }
+    if (progress.kind === "replace" && progress.success) {
+      setMessage(
+        `Activated ${progress.processed.toLocaleString()} reader-usable annotated words for LSG 1910.`,
+      );
+      setValidation(null);
+      setPermission(false);
+      refreshStatus();
+      onImported();
+    }
+    if (progress.kind === "remove" && progress.success) {
+      setMessage(`Removed local annotation rows. Scripture text unchanged.`);
+      refreshStatus();
+      onImported();
+    }
+  }, [progress, annotationOp, onImported, refreshStatus]);
 
   const pickFile = async () => {
     const selected = await open({
@@ -51,66 +90,55 @@ export function LibraryAnnotationsPanel({
       setMessage("Choose a JSONL file first.");
       return;
     }
-    setBusy(true);
     setMessage(null);
+    setValidation(null);
     try {
-      const v = await api.validateTranslationAnnotationsJsonl(LSG_EDITION, path);
-      setValidation(v);
-      if (!v.valid) {
-        setMessage("Validation failed — see errors below.");
-      }
+      await annotationOp.startValidate(LSG_EDITION, path);
     } catch (e) {
       setMessage(String(e));
-      setValidation(null);
-    } finally {
-      setBusy(false);
     }
   };
 
-  const runImport = async () => {
+  const runReplace = async () => {
     if (!permission) {
-      setMessage("Confirm you may use this dataset locally before importing.");
+      setMessage("Confirm you may use this dataset locally before replacing annotations.");
       return;
     }
     if (!validation?.valid) {
-      setMessage("Validate a supported JSONL file before importing.");
+      setMessage("Validate a supported JSONL file before replacing annotations.");
       return;
     }
-    setBusy(true);
     setMessage(null);
     try {
-      const n = await api.importTranslationAnnotationsJsonl(LSG_EDITION, path);
-      setMessage(`Imported ${n.toLocaleString()} annotated words for LSG 1910.`);
-      setValidation(null);
-      setPermission(false);
-      refreshStatus();
-      onImported();
+      await annotationOp.startReplace(LSG_EDITION, path);
     } catch (e) {
       setMessage(String(e));
-    } finally {
-      setBusy(false);
     }
   };
 
   const runRemove = async () => {
     if (!status?.annotation_count) return;
-    setBusy(true);
     setMessage(null);
     try {
-      const n = await api.removeTranslationAnnotations(LSG_EDITION);
-      setMessage(`Removed ${n.toLocaleString()} local annotation rows. Scripture text unchanged.`);
-      refreshStatus();
-      onImported();
+      await annotationOp.startRemove(LSG_EDITION);
     } catch (e) {
       setMessage(String(e));
-    } finally {
-      setBusy(false);
     }
   };
+
+  const activeProgress = progress && !progress.done ? progress : null;
+  const failedProgress =
+    progress?.done && !progress.success && progress.error ? progress : null;
 
   return (
     <section className="library-annotations" aria-labelledby="library-annotations-heading">
       <h3 id="library-annotations-heading">Annotated translation (local)</h3>
+      {running && (
+        <p className="library-annotations__message">
+          An annotation operation is running. Scripture reading stays available; avoid starting a
+          second validation or replacement until it finishes.
+        </p>
+      )}
       {isDemoFixture && (
         <p className="library-annotations__message">
           The demo fixture corpus is active. Install the complete offline library before validating
@@ -138,23 +166,36 @@ export function LibraryAnnotationsPanel({
           )}
         </p>
       )}
+      {activeProgress && (
+        <AnnotationOperationPanel
+          progress={activeProgress}
+          onCancel={
+            activeProgress.cancellable ? () => void annotationOp.cancel() : undefined
+          }
+        />
+      )}
       <div className="library-annotations__actions">
-        <Button variant="default" size="sm" onClick={() => void pickFile()} disabled={busy}>
+        <Button variant="default" size="sm" onClick={() => void pickFile()} disabled={running}>
           Choose JSONL…
         </Button>
-        <Button variant="default" size="sm" onClick={() => void runValidate()} disabled={busy || !path}>
+        <Button
+          variant="default"
+          size="sm"
+          onClick={() => void runValidate()}
+          disabled={running || !path}
+        >
           Validate
         </Button>
         <Button
           variant="primary"
           size="sm"
-          onClick={() => void runImport()}
-          disabled={busy || isDemoFixture || !validation?.valid || !permission}
+          onClick={() => void runReplace()}
+          disabled={running || isDemoFixture || !validation?.valid || !permission}
         >
-          Import
+          {status && status.annotation_count > 0 ? "Replace annotations" : "Import annotations"}
         </Button>
         {status && status.annotation_count > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => void runRemove()} disabled={busy}>
+          <Button variant="ghost" size="sm" onClick={() => void runRemove()} disabled={running}>
             Remove local annotations
           </Button>
         )}
@@ -169,13 +210,14 @@ export function LibraryAnnotationsPanel({
           type="checkbox"
           checked={permission}
           onChange={(e) => setPermission(e.target.checked)}
+          disabled={running}
         />
         I confirm I have permission to use this annotation dataset on this device for personal research,
         and I understand it is not redistributed with Versefolio releases.
       </label>
       {validation && (
         <dl className="library-annotations__report">
-          <dt>Ready to import</dt>
+          <dt>Ready to replace</dt>
           <dd>{validation.valid ? "Yes" : "No"}</dd>
           <dt>Edition</dt>
           <dd>{validation.edition_id}</dd>
@@ -226,8 +268,9 @@ export function LibraryAnnotationsPanel({
         </ul>
       )}
       {message && <p className="library-annotations__message">{message}</p>}
+      {failedProgress && <AnnotationOperationPanel progress={failedProgress} />}
       <p className="library-annotations__hint">
-        Generate JSONL locally with <code>npm run build:corpus</code> (see{" "}
+        Generate JSONL locally with <code>npm run extract:lsg-strong</code> (see{" "}
         <code>docs/LSG_STRONGS_ANNOTATIONS.md</code>). Scripture <code>display_text</code> stays
         unchanged; annotations live in a separate table.
       </p>

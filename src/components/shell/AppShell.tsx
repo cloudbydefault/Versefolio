@@ -5,6 +5,7 @@ import {
   type ImperativePanelHandle,
 } from "react-resizable-panels";
 import { useEffect, useRef, useState } from "react";
+import { useAnnotationOperation } from "../../hooks/useAnnotationOperation";
 import { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button } from "../ui";
 import { CenterWorkspace } from "./CenterWorkspace";
@@ -26,6 +27,7 @@ export function AppShell() {
     localStorage.setItem("vf-inspector-collapsed", "0");
   };
 
+  const annotationOp = useAnnotationOperation();
   const app = useVersefolioApp({ onExpandInspector: expandInspector });
 
   useEffect(() => {
@@ -55,11 +57,11 @@ export function AppShell() {
         autoSaveId="versefolio-layout-v1"
       >
         <Panel defaultSize={18} minSize={15} maxSize={28}>
-          <Sidebar app={app} />
+          <Sidebar app={app} annotationOp={annotationOp} />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel minSize={42} defaultSize={58}>
-          <CenterWorkspace app={app} />
+          <CenterWorkspace app={app} annotationOp={annotationOp} />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel

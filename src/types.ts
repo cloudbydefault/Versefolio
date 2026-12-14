@@ -208,6 +208,23 @@ export interface TranslationAnnotationValidation {
   valid: boolean;
 }
 
+export interface AnnotationOperationProgress {
+  operationId: string;
+  kind: string;
+  stage: string;
+  processed: number;
+  total: number | null;
+  matched: number;
+  unmatched: number;
+  ambiguous: number;
+  elapsedMs: number;
+  cancellable: boolean;
+  done: boolean;
+  success: boolean;
+  error: string | null;
+  validationDigest: string | null;
+}
+
 export function verseKey(ref: VerseRef): string {
   return `${ref.edition_id}:${ref.osis_id}:${ref.chapter}:${ref.verse}`;
 }

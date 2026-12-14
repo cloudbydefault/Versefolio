@@ -13,12 +13,24 @@ import { useTheme } from "../../hooks/useTheme";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import type { SpaceSummary } from "../../types";
 import { Button } from "../ui";
+import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
+import { operationKindLabel } from "../../hooks/useAnnotationOperation";
+import { AnnotationOperationPanel } from "./AnnotationOperationPanel";
 import { LibraryFooter } from "./LibraryFooter";
 import { SpaceContextMenu } from "./SpaceContextMenu";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
-export function Sidebar({ app }: { app: App }) {
+export function Sidebar({
+  app,
+  annotationOp,
+}: {
+  app: App;
+  annotationOp: AnnotationOperationApi;
+}) {
+  const { progress, running } = annotationOp;
+  const sidebarOp =
+    running && progress && app.centerView !== "about" ? progress : null;
   const { theme, setTheme } = useTheme();
   const [spacesOpen, setSpacesOpen] = useState(true);
   const [ctx, setCtx] = useState<{ space: SpaceSummary; x: number; y: number } | null>(
@@ -128,6 +140,12 @@ export function Sidebar({ app }: { app: App }) {
           )}
         </div>
       </div>
+
+      {sidebarOp && (
+        <div className="sidebar__annotation-op" aria-label={operationKindLabel(sidebarOp.kind)}>
+          <AnnotationOperationPanel progress={sidebarOp} compact />
+        </div>
+      )}
 
       <LibraryFooter
         init={app.init}

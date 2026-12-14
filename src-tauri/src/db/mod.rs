@@ -2,6 +2,7 @@ pub mod lexical;
 pub mod scripture;
 pub mod scripture_schema;
 pub mod translation_annotations;
+pub mod translation_annotations_job;
 pub mod versification;
 pub mod workspace;
 
@@ -16,7 +17,7 @@ pub fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
         })?;
     }
     let conn = Connection::open(path)?;
-    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode=WAL;")?;
     Ok(conn)
 }
 

@@ -430,15 +430,17 @@ pub fn validate_jsonl_with_corpus(
 }
 
 pub fn import_jsonl(conn: &Connection, edition_id: &str, path: &Path) -> AppResult<u64> {
+    use crate::db::translation_annotations_job::VerseDisplayCache;
     require_annotation_corpus(conn, edition_id)?;
-    let validation = validate_jsonl_with_corpus(conn, path, edition_id)?;
-    if !validation.valid {
-        return Err(AppError::msg(if validation.errors.is_empty() {
+    let format = validate_jsonl(path, edition_id)?;
+    if !format.valid {
+        return Err(AppError::msg(if format.errors.is_empty() {
             "JSONL contains no annotated words for this edition".into()
         } else {
-            validation.errors.join("; ")
+            format.errors.join("; ")
         }));
     }
+    let cache = VerseDisplayCache::load(conn, edition_id)?;
     let f = std::fs::File::open(path)
         .map_err(|e| AppError::msg(format!("open {}: {e}", path.display())))?;
     let reader = BufReader::new(f);
@@ -465,15 +467,13 @@ pub fn import_jsonl(conn: &Connection, edition_id: &str, path: &Path) -> AppResu
             if rec.edition_id != edition_id {
                 continue;
             }
-                let display = verse_display_text(
-                &tx,
-                edition_id,
-                &rec.osis_id,
-                rec.chapter,
-                &rec.verse_label,
-            )?
-            .unwrap_or_default();
-            let (aligned, _) = align_spans_to_display(&display, &rec.spans);
+            if !cache.verse_exists(&rec.osis_id, rec.chapter, &rec.verse_label) {
+                continue;
+            }
+            let display = cache
+                .display_text(&rec.osis_id, rec.chapter, &rec.verse_label)
+                .unwrap_or("");
+            let (aligned, _) = align_spans_to_display(display, &rec.spans);
             for a in aligned {
                 let key = format!(
                     "{edition_id}:{}:{}:{}:{}",
