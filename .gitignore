@@ -61,3 +61,6 @@ docs/_strongs_audit_data.txt
 *-repair.sqlite
 *-repair.sqlite-journal
 *.sqlite.pre-repair
+
+# Fictional demo app data (npm run demo)
+fixtures/demo-workspace/.app-data/

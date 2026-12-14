@@ -1,47 +1,54 @@
 # Screenshot capture guide
 
-**Do not use your personal workspace.** Use a dedicated app data directory and fictional content from `fixtures/demo-workspace/README.md`.
+**Do not use your personal workspace.** Demo data is fictional and isolated from Application Support.
 
-## Isolated app data (macOS)
+## Launch populated demo (recommended)
 
-```bash
-chmod +x fixtures/demo-workspace/launch-demo.sh
-./fixtures/demo-workspace/launch-demo.sh
-# Uses VERSEFOLIO_APP_DATA_DIR — does not modify your default Application Support folder.
-```
-
-Or manually:
+From the repository root, with a packaged app at `release/0.4.0-beta.1/Versefolio.app`:
 
 ```bash
-export VERSEFOLIO_APP_DATA_DIR="$(mktemp -d -t versefolio-demo)"
-open release/0.4.0-beta.1/Versefolio.app
+npm run demo
 ```
 
-Populate demo Spaces **before** capture (see demo workspace README).
+This command:
 
-## Scenes
+1. Verifies the packaged `.app` exists (`npm run package:app` if missing).
+2. Creates or reuses `fixtures/demo-workspace/.app-data/` (gitignored, marker file protected).
+3. Seeds Spaces, notes, captures, tags, and highlights via `seed_demo_workspace`.
+4. Launches **`Versefolio.app/Contents/MacOS/versefolio`** directly with `VERSEFOLIO_APP_DATA_DIR` (macOS `open` does **not** propagate env vars and may attach to an existing personal instance).
 
-| File | Scene | Steps |
-|------|-------|-------|
-| `reader-bsb.png` | Scripture reader | John 3, BSB, dark theme |
-| `reader-lsg.png` | French edition | Same chapter, LSG1910 |
-| `search-advanced.png` | Search | Query with filters + suggestions |
-| `lexicon-strong.png` | Strong's inspector | Open H7225 or G26 from reader |
-| `interlinear.png` | Hebrew/Greek row | Genesis 1:1 or John 1:1 with OL panel |
-| `spaces-nested.png` | Nested Spaces | Demo tree with fictional notes |
+You should see a top **DEMO WORKSPACE** banner and the sidebar badge **DEMO WORKSPACE — fictional content only**. Library & diagnostics lists `workspace_path` and `reference_path` under the demo directory.
+
+**Quit Versefolio** opened from Finder or a previous session before capturing, or confirm the banner path points at `fixtures/demo-workspace/.app-data`.
+
+Reset demo data only:
+
+```bash
+npm run demo:reset
+```
+
+## Auditing captures
+
+Before committing PNGs under `docs/screenshots/`:
+
+- No personal Space names or note titles from real studies
+- No `/Users/…` paths in window chrome (demo path is acceptable if intentional)
+- No private email or account names
+- Fictional content only (seed script is the source of truth)
+
+## Suggested shots
+
+| Filename | View | Notes |
+|----------|------|--------|
+| `reader.png` | Scripture | Hebrews or John with highlights |
+| `search.png` | Advanced search | Query with filters |
+| `lexicon.png` | Strong's inspector | H7225 or G26 |
+| `interlinear.png` | OL interlinear | Genesis 1 or John 1 |
+| `spaces.png` | Nested Spaces | **Biblical Studies** tree |
 | `notes-markdown.png` | Note editor | Standalone note with `vf:` link |
-| `explorer-person.png` | Biblical person | Abraham or Paul profile |
-| `explorer-map.png` | Offline map | Jerusalem/Dothan marker, zoomed |
-| `explorer-timeline.png` | Timeline | Event list with year disclaimer |
-| `knowledge-search.png` | My Knowledge | Search hitting note + capture |
+| `explorer.png` | Bible Explorer | Person or place profile |
+| `map.png` | Offline map | Pan/zoom, layer toggles |
+| `timeline.png` | Biblical timeline | Event selection |
+| `knowledge.png` | My Knowledge | Search across demo notes |
 
-## Audit before commit
-
-- No real names, emails, or study topics from personal life
-- No window titles revealing home paths
-- Crop OS menu bar if it shows account name
-- Light + dark variants optional (`reader-*-light.png`)
-
-## Automation status
-
-GUI capture was **not** performed in the publication prep session (no verified screen-recording permissions in agent environment). Add PNGs under `docs/screenshots/` when captured locally; update `docs/screenshots/README.md` with filenames.
+GUI capture was **not** performed in the publication prep agent environment. Add PNGs locally; list filenames in `docs/screenshots/README.md`.

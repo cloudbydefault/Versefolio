@@ -1,4 +1,5 @@
 use crate::corpus::activate::{prepare_scripture_database, resolve_bundled_corpus_path};
+use crate::demo_paths::{default_macos_app_data_dir, paths_equal, DEMO_MARKER_FILE};
 use crate::reference::activate::prepare_reference_database;
 use crate::reference_data::schema::migrate_reference;
 use crate::corpus::manifest::read_corpus_manifest;
@@ -23,6 +24,8 @@ pub struct AppState {
     pub scripture_path: PathBuf,
     pub workspace_path: PathBuf,
     pub reference_path: PathBuf,
+    pub isolated_app_data: bool,
+    pub demo_workspace: bool,
     pub bundled_corpus_path: Option<PathBuf>,
     pub fts5_available: bool,
     pub corpus_upgrade_message: Option<String>,
@@ -33,17 +36,40 @@ pub struct AppState {
 
 impl AppState {
     pub fn initialize(app: &tauri::App) -> AppResult<Self> {
+        let isolated_app_data = std::env::var("VERSEFOLIO_APP_DATA_DIR").is_ok();
         let data_dir = if let Ok(dir) = std::env::var("VERSEFOLIO_APP_DATA_DIR") {
+            if dir.trim().is_empty() {
+                return Err(crate::error::AppError::msg(
+                    "VERSEFOLIO_APP_DATA_DIR is set but empty; refusing to fall back to personal data",
+                ));
+            }
             PathBuf::from(dir)
         } else {
             app.path()
                 .app_data_dir()
                 .map_err(|e| crate::error::AppError::msg(e.to_string()))?
         };
+        if isolated_app_data {
+            if let Some(default) = default_macos_app_data_dir() {
+                if paths_equal(&data_dir, &default) {
+                    return Err(crate::error::AppError::msg(
+                        "VERSEFOLIO_APP_DATA_DIR matches the default personal Application Support directory; use a separate demo path",
+                    ));
+                }
+            }
+        }
         std::fs::create_dir_all(&data_dir)?;
+        let demo_workspace = isolated_app_data || data_dir.join(DEMO_MARKER_FILE).is_file();
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");
         let reference_path = data_dir.join("reference.sqlite");
+        eprintln!("[versefolio] data_dir={}", data_dir.display());
+        eprintln!("[versefolio] scripture={}", scripture_path.display());
+        eprintln!("[versefolio] workspace={}", workspace_path.display());
+        eprintln!("[versefolio] reference={}", reference_path.display());
+        if demo_workspace {
+            eprintln!("[versefolio] demo workspace mode (isolated={isolated_app_data})");
+        }
         prepare_reference_database(Some(app), &reference_path)?;
 
         let bundled_corpus_path = resolve_bundled_corpus_path(Some(app));
@@ -95,6 +121,8 @@ impl AppState {
             bundled_content_fingerprint,
             app_version,
             diagnostics_cache: Arc::new(DiagnosticsCache::new()),
+            isolated_app_data,
+            demo_workspace,
         };
         let _ = crate::commands::workspace_phase_c::maybe_rebuild_knowledge(&state);
         Ok(state)
@@ -127,6 +155,9 @@ impl AppState {
             app_version: self.app_version.clone(),
             scripture_path: self.scripture_path.display().to_string(),
             workspace_path: self.workspace_path.display().to_string(),
+            reference_path: self.reference_path.display().to_string(),
+            isolated_app_data: self.isolated_app_data,
+            demo_workspace: self.demo_workspace,
             bundled_corpus_path: self
                 .bundled_corpus_path
                 .as_ref()

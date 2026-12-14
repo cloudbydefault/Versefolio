@@ -58,6 +58,12 @@ export function AboutPanel({
   return (
     <article className="about-panel">
       <h2>Library & diagnostics</h2>
+      {init.demo_workspace && (
+        <p className="vf-badge vf-badge--demo" style={{ display: "block", marginBottom: 12 }}>
+          <strong>DEMO WORKSPACE</strong> — fictional Spaces and notes only. Personal Application
+          Support data is not used while this mode is active.
+        </p>
+      )}
       {init.is_demo_fixture ? (
         <p>
           The active library is the <strong>demo fixture</strong> (development fallback). Install or
@@ -159,6 +165,8 @@ export function AboutPanel({
         </dd>
         <dt>Workspace DB</dt>
         <dd style={{ wordBreak: "break-all" }}>{init.workspace_path}</dd>
+        <dt>Reference DB</dt>
+        <dd style={{ wordBreak: "break-all" }}>{init.reference_path}</dd>
       </dl>
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>

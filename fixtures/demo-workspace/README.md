@@ -1,39 +1,29 @@
-# Demonstration workspace (fictional)
+# Fictional demo workspace
 
-Use this content for **screenshots and public demos only**. Never copy from your live `workspace.sqlite`.
+Content for public screenshots and GUI acceptance — **not** real personal study data.
 
-## Fictional Space tree
+## Quick start
 
-Create manually in a clean app profile:
+```bash
+npm run demo
+```
 
-**Space: “Sample: Gospel of John”**
+Seeded structure (idempotent; version `2026.4-demo-1`):
 
-- Passage capture: John 3:16–17 (BSB)
-- Parallel note (markdown): “Compare *grace* vocabulary with 1 Peter — see `vf:John.3.16`”
-- Tag: `demo`
+- **Biblical Studies**
+  - **Faith and Trust** — Hebrews 11:1–6, Romans 8:31–39, markdown note with `vf:` links
+  - **Elisha at Dothan** — 2 Kings 6:8–23, Elisha & Dothan entity captures, note on spiritual sight
+  - **Original Language Studies** — H7225, G0026 (agape), Genesis 1:1, John 1:1
+  - **Journeys of Paul** — Acts 17:15–34, Paul & Athens entity captures
 
-**Space: “Sample: Exodus geography”** (child or sibling)
+Also includes tags, highlights, and knowledge-indexed notes. Entity IDs are validated against the bundled `reference.sqlite`; verses against `scripture.sqlite`. No LSG Strong's JSONL overlay.
 
-- Reference capture: person **Moses** (Theographic id in UI)
-- Reference capture: place **Dothan** (2 Kings 6 context)
-- Note: “Elisha’s servant narrative — fictional study outline for Versefolio demo.”
+## Isolation
 
-**Space: “Sample: Paul’s letters”**
+App data directory: `fixtures/demo-workspace/.app-data/` (gitignored). Marker file `.versefolio-demo-root` must be present for seed/reset operations. The seed tool **refuses** the default `~/Library/Application Support/com.cloudbydefault.versefolio` path.
 
-- Passage: Romans 1:1–7
-- Highlight: gold on v5
-- Tag: `demo`, `paul`
+Reset demo files only:
 
-## Bible Explorer tabs to open before map/timeline shots
-
-- Person: Paul (`reference` search)
-- Place: Jerusalem (geocoded)
-- Event: any Theographic event with year disclaimer visible
-
-## Knowledge search demo query
-
-Search: `fictional study outline` — should hit the Exodus note only.
-
-## Export check (optional)
-
-Export workspace markdown to a temp folder; confirm no personal paths appear in frontmatter.
+```bash
+npm run demo:reset
+```

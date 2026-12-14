@@ -109,6 +109,24 @@
   color: var(--color-text);
 }
 
+.vf-demo-banner {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--color-text);
+  background: var(--color-accent-muted);
+  border-bottom: 1px solid var(--color-selection-border);
+}
+
+.vf-demo-banner__path {
+  font-weight: 400;
+  font-size: 11px;
+  word-break: break-all;
+}
+
 .vf-badge--success {
   color: var(--color-success);
   background: var(--color-success-muted);

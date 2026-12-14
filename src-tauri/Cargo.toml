@@ -59,6 +59,11 @@ name = "build_reference"
 path = "src/bin/build_reference.rs"
 required-features = ["dev-tools"]
 
+[[bin]]
+name = "seed_demo_workspace"
+path = "src/bin/seed_demo_workspace.rs"
+required-features = ["dev-tools"]
+
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

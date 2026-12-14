@@ -1,6 +1,8 @@
 pub mod annotation_operation;
 mod commands;
 pub mod corpus;
+pub mod demo_paths;
+pub mod demo_seed;
 mod dev_lifecycle;
 pub mod diagnostics_cache;
 pub mod db;

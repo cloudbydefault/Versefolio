@@ -465,6 +465,9 @@ export interface AppInitStatus {
   app_version: string;
   scripture_path: string;
   workspace_path: string;
+  reference_path: string;
+  isolated_app_data: boolean;
+  demo_workspace: boolean;
   bundled_corpus_path?: string | null;
   fts5_available: boolean;
   corpus_label: string;

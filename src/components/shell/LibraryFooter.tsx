@@ -14,7 +14,11 @@ export function LibraryFooter({
 }) {
   return (
     <footer className="sidebar__footer">
-      {init?.is_demo_fixture ? (
+      {init?.demo_workspace ? (
+        <div className="vf-badge vf-badge--demo" style={{ marginBottom: 8, width: "100%" }}>
+          DEMO WORKSPACE — fictional content only
+        </div>
+      ) : init?.is_demo_fixture ? (
         <div className="vf-badge vf-badge--demo" style={{ marginBottom: 8, width: "100%" }}>
           Demo corpus — incomplete
         </div>
