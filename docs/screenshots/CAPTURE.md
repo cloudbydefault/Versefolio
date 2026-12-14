@@ -5,9 +5,15 @@
 ## Isolated app data (macOS)
 
 ```bash
-export DEMO_HOME="$(mktemp -d)"
-# Tauri uses standard app data; for release .app testing, use a separate macOS user account
-# or reset: delete ~/Library/Application Support/com.cloudbydefault.versefolio (only on demo machine)
+chmod +x fixtures/demo-workspace/launch-demo.sh
+./fixtures/demo-workspace/launch-demo.sh
+# Uses VERSEFOLIO_APP_DATA_DIR — does not modify your default Application Support folder.
+```
+
+Or manually:
+
+```bash
+export VERSEFOLIO_APP_DATA_DIR="$(mktemp -d -t versefolio-demo)"
 open release/0.4.0-beta.1/Versefolio.app
 ```
 

@@ -7,8 +7,15 @@ use std::path::{Path, PathBuf};
 use tauri::{App, Manager};
 
 pub fn development_bundled_reference_path() -> Option<PathBuf> {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/reference.sqlite");
-    p.is_file().then_some(p)
+    #[cfg(debug_assertions)]
+    {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/reference.sqlite");
+        return p.is_file().then_some(p);
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
 }
 
 pub fn resolve_bundled_reference_path(app: Option<&App>) -> Option<PathBuf> {

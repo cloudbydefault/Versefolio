@@ -18,7 +18,7 @@ npm install
 
 ### 1. Scripture corpus sources
 
-1. Download BSB and LSG1910 USFM per `docs/SOURCES.md` into `data/sources/usfm/` (gitignored).
+1. Download BSB and LSG1910 USFM per `docs/SOURCES.md` into `data/sources/usfm/` (gitignored). Verify checksums: `scripts/acquire-usfm.sh` against `data/sources/USFM_ACQUISITION.json`.
 2. Run STEPBible acquisition: `scripts/acquire-stepbible.sh` (writes `data/sources/stepbible/ACQUISITION.json` with commit + SHA-256).
 3. Run SBLGNT acquisition: `scripts/acquire-sblgnt.sh`.
 4. Build: `npm run build:corpus` → `src-tauri/resources/scripture.sqlite`.

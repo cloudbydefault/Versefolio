@@ -33,10 +33,13 @@ pub struct AppState {
 
 impl AppState {
     pub fn initialize(app: &tauri::App) -> AppResult<Self> {
-        let data_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| crate::error::AppError::msg(e.to_string()))?;
+        let data_dir = if let Ok(dir) = std::env::var("VERSEFOLIO_APP_DATA_DIR") {
+            PathBuf::from(dir)
+        } else {
+            app.path()
+                .app_data_dir()
+                .map_err(|e| crate::error::AppError::msg(e.to_string()))?
+        };
         std::fs::create_dir_all(&data_dir)?;
         let scripture_path = data_dir.join("scripture.sqlite");
         let workspace_path = data_dir.join("workspace.sqlite");

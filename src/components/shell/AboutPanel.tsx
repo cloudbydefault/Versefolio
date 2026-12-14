@@ -183,10 +183,13 @@ export function AboutPanel({
         onImported={() => onAnnotationsChanged?.()}
       />
       <p style={{ marginTop: 24 }}>
-        Reference and map data include OpenBible.info (CC BY 4.0), Theographic Bible Metadata (CC
-        BY-SA 4.0), STEPBible TIPNR (CC BY 4.0), and Natural Earth physical vectors (see{" "}
-        <code>public/map/ATTRIBUTION.md</code>). Source manifests and USFM layout are in{" "}
-        <code>docs/SOURCES.md</code>.
+        Versefolio application source: <strong>MIT License</strong> (Copyright cloudbydefault,
+        2026). Bundled Scripture, lexicon, reference, and map data keep their own licenses — see{" "}
+        <code>THIRD_PARTY_NOTICES.md</code>, <code>docs/DATA_LICENSING.md</code>, and{" "}
+        <code>LICENSE</code> in the application resources.
+      </p>
+      <p style={{ marginTop: 12, fontSize: 13, color: "var(--color-text-secondary)" }}>
+        macOS builds from this repository are adhoc-signed and not notarized.
       </p>
     </article>
   );

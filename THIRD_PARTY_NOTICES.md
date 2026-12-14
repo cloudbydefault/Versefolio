@@ -1,6 +1,10 @@
 # Third-party notices
 
-Versefolio bundles and/or builds upon the following materials. This file summarizes redistribution rights; **dataset licenses are independent of the application source license** (not yet finalized — see `docs/APPLICATION_LICENSE_OPTIONS.md`).
+Versefolio **application source code** is licensed under the MIT License (`LICENSE`, Copyright cloudbydefault, 2026). That license applies to the software only.
+
+The materials below are **datasets and assets** bundled or built into the application. Their licenses are **independent** of the MIT license and are **not** relicensed by Versefolio.
+
+This file is an engineering inventory, not legal advice.
 
 ## Scripture translations (display text in `scripture.sqlite`)
 

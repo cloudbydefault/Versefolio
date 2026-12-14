@@ -25,8 +25,15 @@ pub struct CorpusUpgradeReport {
 
 /// Project-bundled corpus used in development when Tauri `resource_dir()` has no copy.
 pub fn development_bundled_corpus_path() -> Option<PathBuf> {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/scripture.sqlite");
-    p.is_file().then_some(p)
+    #[cfg(debug_assertions)]
+    {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/scripture.sqlite");
+        return p.is_file().then_some(p);
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
 }
 
 pub fn resolve_bundled_corpus_path(app: Option<&App>) -> Option<PathBuf> {

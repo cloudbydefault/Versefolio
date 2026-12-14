@@ -1,0 +1,34 @@
+{
+  "manifest_version": 1,
+  "note": "Checksums below verify the extracted USFM directory trees used at build time. They do not prove an upstream zip was downloaded unchanged unless acquire-usfm.sh records a matching archive SHA-256.",
+  "editions": [
+    {
+      "edition_id": "BSB",
+      "upstream_url": "https://berean.bible/downloads.htm",
+      "terms_url": "https://berean.bible/terms.htm",
+      "license": "Public domain (publisher terms)",
+      "attribution": "Berean Standard Bible",
+      "expected_layout": "data/sources/usfm/bsb_usfm/*.usfm (66 OSIS-named books)",
+      "acquire_script": "scripts/acquire-usfm.sh",
+      "extracted_tree": {
+        "path": "bsb_usfm",
+        "book_usfm_count": 66,
+        "tar_sha256": "628f81af0ff388224027932cfc3f7cc7cb8ff8dd042acacf731c3358802cbd54"
+      }
+    },
+    {
+      "edition_id": "LSG1910",
+      "upstream_url": "https://ebible.org/Scriptures/details.php?id=fraLSG",
+      "license": "Public domain (translation text)",
+      "attribution": "Louis Segond 1910",
+      "strong_markup": "Inline \\w strong= markers in source; display text stripped in corpus. Word-level overlay JSONL is local-only and not redistributed.",
+      "expected_layout": "data/sources/usfm/fraLSG_usfm/*.usfm (66 books) plus optional supplementary files",
+      "acquire_script": "scripts/acquire-usfm.sh",
+      "extracted_tree": {
+        "path": "fraLSG_usfm",
+        "book_usfm_count": 66,
+        "tar_sha256": "945acaec345eb1060d33f3f8c751a01e31082a2d68efb3e63ea9b5f6c1d374fb"
+      }
+    }
+  ]
+}

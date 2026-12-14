@@ -1,6 +1,10 @@
 # Versefolio
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **An offline-first Bible study and personal Scripture research workspace.**
+
+Versefolio application **source code** is licensed under the [MIT License](LICENSE). Bundled Scripture, lexicon, reference, and map **datasets** remain under their respective licenses (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSING_MATRIX.md](docs/LICENSING_MATRIX.md)). The MIT license does not relicense third-party data.
 
 Versefolio is a local-first desktop app for searching Scripture, reading multiple editions, studying original languages and Strong’s lexicon data, organizing personal research in nested Spaces, and exploring biblical people, places, events, maps, and timelines — without sending your notes or queries to the cloud.
 
@@ -99,9 +103,14 @@ npm run package:app
 
 ## Licensing and attribution
 
-- **Application source:** license not yet selected — `docs/APPLICATION_LICENSE_OPTIONS.md`
-- **Bundled data:** `THIRD_PARTY_NOTICES.md`, `docs/DATA_LICENSING.md`, `docs/SOURCES.md`
+- **Application source:** [MIT](LICENSE) (Copyright cloudbydefault, 2026)
+- **Bundled data:** `THIRD_PARTY_NOTICES.md`, `docs/DATA_LICENSING.md`, `docs/LICENSING_MATRIX.md`, `docs/SOURCES.md`
+- USFM acquisition pins: `data/sources/USFM_ACQUISITION.json`
 - Theographic-derived content: **CC BY-SA 4.0** — respect ShareAlike when redistributing adapted reference data
+
+## macOS distribution status
+
+Local builds are **adhoc-signed** and **not notarized**. Apple Developer ID distribution is deferred. macOS may show an unidentified-developer warning; use signed builds from a trusted maintainer when available.
 
 ## Known limitations
 

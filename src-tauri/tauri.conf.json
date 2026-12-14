@@ -38,7 +38,11 @@
     "resources": [
       "resources/scripture.sqlite",
       "resources/reference.sqlite",
-      "../fixtures/corpus/demo-verses.json"
+      "../fixtures/corpus/demo-verses.json",
+      "../LICENSE",
+      "../THIRD_PARTY_NOTICES.md",
+      "../docs/DATA_LICENSING.md",
+      "../public/map/ATTRIBUTION.md"
     ]
   }
 }

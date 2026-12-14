@@ -2,9 +2,14 @@
 name = "versefolio"
 version = "0.4.0-beta.1"
 description = "Versefolio — Scripture Research & Study Workspace"
-authors = ["Versefolio Contributors"]
+authors = ["cloudbydefault"]
 edition = "2021"
+license = "MIT"
 default-run = "versefolio"
+
+[features]
+default = []
+dev-tools = []
 
 [lib]
 name = "versefolio_lib"
@@ -17,34 +22,42 @@ path = "src/main.rs"
 [[bin]]
 name = "build_corpus"
 path = "src/bin/build_corpus.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "bench_search"
 path = "src/bin/bench_search.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "audit_corpus"
 path = "src/bin/audit_corpus.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "audit_greek_align"
 path = "src/bin/audit_greek_align.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "repair_corpus_post"
 path = "src/bin/repair_corpus_post.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "run_greek_overlay"
 path = "src/bin/run_greek_overlay.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "extract_lsg_strong_jsonl"
 path = "src/bin/extract_lsg_strong_jsonl.rs"
+required-features = ["dev-tools"]
 
 [[bin]]
 name = "build_reference"
 path = "src/bin/build_reference.rs"
+required-features = ["dev-tools"]
 
 
 [build-dependencies]
