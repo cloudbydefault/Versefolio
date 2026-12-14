@@ -50,6 +50,7 @@ data/sources/reference/tipnr.txt
 data/sources/reference/*.zip
 data/sources/reference/Bible-Geocoding-Data-main/
 data/sources/reference/theographic-bible-metadata-master/
+data/sources/map/
 data/generated/
 docs/_strongs_audit_data.txt
 *.sqlite-journal

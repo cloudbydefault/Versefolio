@@ -514,22 +514,69 @@ pub fn event_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferenceEv
     }
 }
 
+fn map_point_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReferencePlaceMapPoint> {
+    use crate::reference_data::atlas_places::{label_priority, location_group_key};
+    let id: String = row.get(0)?;
+    let display_name: String = row.get(1)?;
+    let latitude: f64 = row.get(2)?;
+    let longitude: f64 = row.get(3)?;
+    let confidence: Option<f64> = row.get(4)?;
+    let source_dataset: String = row.get(5)?;
+    let scripture_ref_count: u32 = row.get(6)?;
+    let coord_precision: Option<String> = row.get(7)?;
+    Ok(ReferencePlaceMapPoint {
+        id,
+        display_name: display_name.clone(),
+        latitude,
+        longitude,
+        confidence,
+        source_dataset,
+        scripture_ref_count,
+        label_priority: label_priority(&display_name, scripture_ref_count),
+        coord_precision,
+        location_group_key: location_group_key(latitude, longitude),
+    })
+}
+
+const PLACES_MAP_SQL: &str = "
+    SELECT p.id, p.display_name, p.latitude, p.longitude, p.confidence,
+           p.source_dataset, COALESCE(ref.cnt, 0), p.coord_precision
+    FROM biblical_places p
+    LEFT JOIN (
+        SELECT entity_id, COUNT(*) AS cnt FROM scripture_entity_refs
+        WHERE entity_kind = 'place' GROUP BY entity_id
+    ) ref ON ref.entity_id = p.id
+    WHERE p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+";
+
 pub fn places_with_coordinates(conn: &Connection, limit: u32) -> AppResult<Vec<ReferencePlaceMapPoint>> {
     let lim = limit.max(1).min(2000) as i64;
-    let mut stmt = conn.prepare(
-        "SELECT id, display_name, latitude, longitude, confidence FROM biblical_places
-         WHERE latitude IS NOT NULL AND longitude IS NOT NULL
-         ORDER BY name_sort LIMIT ?1",
-    )?;
-    let rows = stmt.query_map(params![lim], |row| {
-        Ok(ReferencePlaceMapPoint {
-            id: row.get(0)?,
-            display_name: row.get(1)?,
-            latitude: row.get(2)?,
-            longitude: row.get(3)?,
-            confidence: row.get(4)?,
-        })
-    })?;
+    let sql = format!("{PLACES_MAP_SQL} ORDER BY p.name_sort LIMIT ?1");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![lim], map_point_from_row)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn places_map_search(conn: &Connection, query: &str, limit: u32) -> AppResult<Vec<ReferencePlaceMapPoint>> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(vec![]);
+    }
+    let lim = limit.max(1).min(80) as i64;
+    let like = format!("%{}%", q.to_lowercase());
+    let sql = format!(
+        "{PLACES_MAP_SQL}
+         AND (
+            LOWER(p.display_name) LIKE ?1
+            OR EXISTS (
+                SELECT 1 FROM place_aliases a
+                WHERE a.place_id = p.id AND a.alias_norm LIKE ?1
+            )
+         )
+         ORDER BY p.name_sort LIMIT ?2"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![like, lim], map_point_from_row)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 

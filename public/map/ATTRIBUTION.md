@@ -1,17 +1,17 @@
-# Natural Earth — map attribution
+# Map data attribution
 
-Versefolio bundles simplified physical geography from **Natural Earth** (1:110m scale).
+## Natural Earth
 
-- Data: https://www.naturalearthdata.com/downloads/110m-physical-vectors/
+Physical vector and raster data © Natural Earth (public domain).
+
 - Terms: https://www.naturalearthdata.com/about/terms-of-use/
+- Atlas vectors: 1:110m world layers + 1:10m layers clipped to the biblical-world build extent (see `public/map/MANIFEST.json`).
+- Build: `npm run acquire:map` && `npm run build:map`
 
-Natural Earth is free for use in any project; attribution is appreciated. The basemap depicts **modern** coastlines, rivers, and lakes and is **not** a reconstruction of ancient geography.
+## Versefolio cartographic labels
 
-Files in this folder:
+Supplemental sea label positions and biblical **region name** points in `biblical-regions.geojson` are curated for orientation only. They do not represent ancient or modern administrative boundaries.
 
-- `ne_110m_land.geojson`
-- `ne_110m_ocean.geojson`
-- `ne_110m_rivers_lake_centerlines.geojson`
-- `ne_110m_lakes.geojson`
+## Place markers
 
-Source revision retrieved from the [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector) GeoJSON release on 2026-12-14.
+Biblical place coordinates come from bundled `reference.sqlite` (OpenBible geocoding, CC BY 4.0; Theographic, CC BY 4.0). Modern physical basemap does not imply historical site identification certainty.

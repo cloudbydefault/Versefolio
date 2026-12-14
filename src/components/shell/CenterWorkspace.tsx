@@ -251,6 +251,7 @@ export function CenterWorkspace({
           <ExplorerMapView
             focusPlaceId={researchTabs.activeTab?.map?.focusPlaceId}
             tabs={researchTabs}
+            app={app}
           />
         )}
 

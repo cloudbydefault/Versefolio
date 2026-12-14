@@ -145,6 +145,11 @@ export interface ReferencePlaceMapPoint {
   latitude: number;
   longitude: number;
   confidence?: number | null;
+  source_dataset: string;
+  scripture_ref_count: number;
+  label_priority: number;
+  coord_precision?: string | null;
+  location_group_key: string;
 }
 
 export interface ReferenceHistoricalPeriod {

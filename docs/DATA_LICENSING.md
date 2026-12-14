@@ -17,6 +17,7 @@
 | STEPBible corpus files | `data/sources/stepbible/ACQUISITION.json` (`upstream_commit`) |
 | SBLGNT | `data/sources/sblgnt/ACQUISITION.json` (`upstream_ref: v1.2`) |
 | Reference datasets | `data/sources/reference/SOURCE_MANIFEST.json` |
+| Atlas vectors | `public/map/MANIFEST.json` (built from Natural Earth `v5.1.2`) |
 | USFM trees | Manual download; record SHA-256 in corpus `import_manifest` at build time |
 
 Branch names alone (`master`, `main`) are **insufficient** for reproducibility — archive a commit SHA or release asset and record checksums in the manifest when acquiring.

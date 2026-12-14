@@ -39,11 +39,14 @@ This file is an engineering inventory, not legal advice.
 
 ShareAlike may apply to adapted Theographic-derived database contents — preserve attribution and license notice.
 
-## Offline map (web assets in `public/map/`)
+## Offline Biblical Atlas (`public/map/atlas/`)
 
 | Data | License | Source |
 |------|---------|--------|
-| Natural Earth 1:110m physical vectors | Public domain (Natural Earth terms) | https://www.naturalearthdata.com/ — see `public/map/ATTRIBUTION.md` |
+| Natural Earth 1:110m physical vectors (world) | Public domain | https://www.naturalearthdata.com/ — `public/map/ATTRIBUTION.md` |
+| Natural Earth 1:10m physical vectors (clipped) | Public domain | nvkelso/natural-earth-vector `v5.1.2`; `npm run build:map` |
+| Optional 1:50m shaded relief crop | Public domain | Natural Earth `NE1_50M_SR_W_CB` when acquired |
+| Biblical region reference labels | MIT (curation) | Point labels only — not boundaries |
 
 ## Fonts (npm, bundled in frontend build)
 

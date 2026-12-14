@@ -30,7 +30,7 @@ Versefolio separates **immutable Scripture and reference corpora** from your **p
 - **Spaces** — Nested folders, drag-and-drop captures, move/copy/reorder, tags, standalone notes, `vf:` internal links
 - **My Knowledge** — Search across notes, captures, and highlights in your workspace
 - **Export & backup** — Markdown export, workspace backup/restore (your data stays local)
-- **Bible Explorer** — People, places, events, cross-references, timeline, offline map (Natural Earth + place markers)
+- **Bible Explorer** — People, places, events, cross-references, timeline, offline **Biblical Atlas** (Natural Earth 10m/110m, clustering, labels, regional presets)
 - **Research tabs** — Pin scripture, Space, lexicon, and explorer profiles in one workspace
 
 Optional **LSG Strong’s overlays** can be generated locally for development; they are **not** bundled for redistribution until rights are verified (`docs/LSG_STRONGS_ANNOTATIONS.md`).

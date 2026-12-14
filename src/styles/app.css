@@ -2040,6 +2040,241 @@
   font-size: 13px;
 }
 
+/* Biblical Atlas */
+.biblical-atlas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.biblical-atlas--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--color-canvas);
+  padding: var(--space-4);
+}
+
+.biblical-atlas__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.biblical-atlas__search {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.biblical-atlas__toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.biblical-atlas__preset {
+  width: auto;
+  min-width: 10rem;
+}
+
+.biblical-atlas__layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.biblical-atlas__layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.biblical-atlas__body {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.biblical-atlas__svg {
+  width: 100%;
+  max-width: 980px;
+  height: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--atlas-ocean, #1a2a38);
+  grid-column: 1;
+}
+
+.atlas-map__ocean {
+  fill: var(--atlas-ocean, #1e3244);
+}
+
+.atlas-map__land {
+  fill: var(--atlas-land, #3d4f3a);
+  stroke: var(--atlas-coast-stroke, rgba(255, 255, 255, 0.12));
+  stroke-width: 0.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-map__rivers {
+  fill: none;
+  stroke: var(--atlas-water, #3d6f8c);
+  stroke-width: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-map__lakes {
+  fill: var(--atlas-water, #2d5570);
+  stroke: none;
+}
+
+.atlas-map__coast {
+  fill: none;
+  stroke: var(--atlas-coast-stroke, rgba(230, 210, 160, 0.35));
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-map__hydro-label {
+  fill: var(--atlas-hydro-label, #8eb4d4);
+  font-size: 11px;
+  font-style: italic;
+  opacity: 0.9;
+  paint-order: stroke;
+  stroke: var(--color-canvas);
+  stroke-width: 2px;
+}
+
+.atlas-map__region-label {
+  fill: var(--atlas-region-label, #b8a888);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.atlas-map__point {
+  fill: var(--color-accent, #c9a227);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.atlas-map__point--focus {
+  fill: var(--color-accent, #c9a227);
+  stroke: #fff;
+  opacity: 1;
+}
+
+.atlas-map__point--uncertain {
+  opacity: 0.55;
+  stroke-dasharray: 3 2;
+  stroke: var(--color-text-secondary);
+}
+
+.atlas-map__point--study {
+  stroke: var(--atlas-study-ring, #7eb8da);
+  stroke-width: 2;
+}
+
+.atlas-map__marker-label,
+.atlas-map__marker-label--focus {
+  fill: var(--color-text);
+  paint-order: stroke;
+  stroke: var(--color-canvas);
+  stroke-width: 3px;
+}
+
+.atlas-map__marker-label--focus {
+  font-weight: 600;
+}
+
+.atlas-map__cluster {
+  fill: rgba(201, 162, 39, 0.35);
+  stroke: var(--color-accent);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.atlas-map__cluster-count {
+  fill: var(--color-text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.atlas-map__scale-bar {
+  fill: var(--color-text-secondary);
+  opacity: 0.8;
+}
+
+.atlas-map__scale-text {
+  fill: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.biblical-atlas__legend {
+  grid-column: 2;
+  min-width: 10rem;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.atlas-legend__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.atlas-legend__swatch--sure {
+  background: var(--color-accent);
+}
+
+.atlas-legend__swatch--uncertain {
+  background: transparent;
+  border: 2px dashed var(--color-text-secondary);
+}
+
+.atlas-legend__swatch--study {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--atlas-study-ring, #7eb8da);
+}
+
+.atlas-place-panel {
+  grid-column: 1 / -1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  max-width: 480px;
+}
+
+.atlas-place-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.atlas-place-panel__section {
+  font-size: 12px;
+  font-weight: 600;
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.atlas-place-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 .explorer-timeline__events {
   list-style: none;
   margin: 0;

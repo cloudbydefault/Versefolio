@@ -421,6 +421,8 @@ export const api = {
     invoke<ReferenceEventDetail | null>("reference_event_detail", { id }),
   referencePlacesMapPoints: (limit?: number) =>
     invoke<ReferencePlaceMapPoint[]>("reference_places_map_points", { limit: limit ?? null }),
+  referencePlacesMapSearch: (query: string, limit?: number) =>
+    invoke<ReferencePlaceMapPoint[]>("reference_places_map_search", { query, limit: limit ?? null }),
   referenceEntityBrowse: (entityKind: string, query?: string, limit?: number) =>
     invoke<ReferenceSearchHit[]>("reference_entity_browse", {
       entityKind,

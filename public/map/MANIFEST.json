@@ -1,0 +1,57 @@
+{
+  "version": "0.4.0-beta.1-atlas-1",
+  "ne_vector_release": "v5.1.2",
+  "clip_bbox": [
+    -14.0,
+    8.0,
+    68.0,
+    48.0
+  ],
+  "terrain_built": false,
+  "files": {
+    "public/map/atlas/biblical-regions.geojson": {
+      "bytes": 1938,
+      "sha256": "e4727b4e627fce38517b5a0aa563b5bcd591fb7e9ce969a81e3887f2e613fefe"
+    },
+    "public/map/atlas/hydro-labels.geojson": {
+      "bytes": 1469,
+      "sha256": "c793e58e1ac5ada4477aba5319d949df64aee9518933a2552be3fbb6e7f28aeb"
+    },
+    "public/map/atlas/world/ne_110m_land.geojson": {
+      "bytes": 138160,
+      "sha256": "9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9"
+    },
+    "public/map/atlas/world/ne_110m_rivers_lake_centerlines.geojson": {
+      "bytes": 38087,
+      "sha256": "55aa4497405afc07cdc931b7fbe062c4d6693ba2a550c0d24899953f5d507c8d"
+    },
+    "public/map/atlas/world/ne_110m_ocean.geojson": {
+      "bytes": 117438,
+      "sha256": "5cf3eb6fb202ff7f1cc0b27b49235a05703687f6cd81e45115d4250aa15b8a76"
+    },
+    "public/map/atlas/world/ne_110m_lakes.geojson": {
+      "bytes": 36648,
+      "sha256": "eb02ecc86c82004fccbf979058bfabbbd6c2d07968c7844d38eb1c9152d2ffc9"
+    },
+    "public/map/atlas/region/ne10m_coastline.geojson": {
+      "bytes": 756921,
+      "sha256": "2a2ffd35856aec4ad7bfe67e65e8aec08a8ce192a40918df3282d4400a3749cc"
+    },
+    "public/map/atlas/region/ne10m_ocean.geojson": {
+      "bytes": 845854,
+      "sha256": "d335512db929f37c3f56e2e688b7937bb283ae5fc1e4a0946ef289c911b551f5"
+    },
+    "public/map/atlas/region/ne10m_lakes.geojson": {
+      "bytes": 221060,
+      "sha256": "1cec238edc63f183069acf637ab1d4bc8ae9a8bd28bb06cd631c79d506f7304f"
+    },
+    "public/map/atlas/region/ne10m_rivers_lake_centerlines.geojson": {
+      "bytes": 686558,
+      "sha256": "2b3728fc2b3bca4722a24f0f446109458af4574d1d61cb44fec5227194e151b6"
+    },
+    "public/map/atlas/region/ne10m_land.geojson": {
+      "bytes": 848231,
+      "sha256": "2927f1bd3d3c7845e909434cdb434371b86877569c825ac77af2dbbd8e14616c"
+    }
+  }
+}

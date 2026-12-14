@@ -512,6 +512,11 @@ pub struct ReferencePlaceMapPoint {
     pub latitude: f64,
     pub longitude: f64,
     pub confidence: Option<f64>,
+    pub source_dataset: String,
+    pub scripture_ref_count: u32,
+    pub label_priority: u32,
+    pub coord_precision: Option<String>,
+    pub location_group_key: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

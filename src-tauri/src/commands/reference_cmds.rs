@@ -5,6 +5,7 @@ use crate::models::{
 };
 use crate::reference_data::queries::{
     browse_entities, cross_references_from_verse, cross_references_to_verse, entities_at_verse,
+    places_map_search,
     event_detail, person_detail, place_detail, places_with_coordinates, reference_search,
     timeline_events, timeline_periods,
 };
@@ -145,6 +146,16 @@ pub fn reference_places_map_points(
 ) -> Result<Vec<ReferencePlaceMapPoint>, String> {
     let reference = state.reference.lock().unwrap();
     places_with_coordinates(&reference, limit.unwrap_or(800)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reference_places_map_search(
+    query: String,
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<ReferencePlaceMapPoint>, String> {
+    let reference = state.reference.lock().unwrap();
+    places_map_search(&reference, &query, limit.unwrap_or(40)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

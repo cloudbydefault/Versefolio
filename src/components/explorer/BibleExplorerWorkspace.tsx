@@ -45,7 +45,7 @@ export function BibleExplorerWorkspace({
       <div className="explorer-workspace__body">
         {subview === "people" && <ExplorerPeopleView tabs={tabs} />}
         {subview === "places" && <ExplorerPlacesView tabs={tabs} />}
-        {subview === "maps" && <ExplorerMapView tabs={tabs} />}
+        {subview === "maps" && <ExplorerMapView tabs={tabs} app={app} />}
         {subview === "timeline" && <ExplorerTimelineView tabs={tabs} />}
         {subview === "search" && (
           <ExplorerSearchView app={app} tabs={tabs} initialQuery={tabs.explorerStateRef.current.query} />

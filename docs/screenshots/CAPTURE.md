@@ -47,7 +47,8 @@ Before committing PNGs under `docs/screenshots/`:
 | `spaces.png` | Nested Spaces | **Biblical Studies** tree |
 | `notes-markdown.png` | Note editor | Standalone note with `vf:` link |
 | `explorer.png` | Bible Explorer | Person or place profile |
-| `map.png` | Offline map | Pan/zoom, layer toggles |
+| `map.png` | Biblical Atlas | Biblical world preset, labels, legend, Dothan selected |
+| `map-israel.png` | Biblical Atlas | Israel & Judah preset, clustering resolved |
 | `timeline.png` | Biblical timeline | Event selection |
 | `knowledge.png` | My Knowledge | Search across demo notes |
 

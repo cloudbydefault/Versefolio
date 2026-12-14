@@ -1,4 +1,5 @@
 pub mod build;
+pub mod atlas_places;
 pub mod geocoding;
 pub mod manifest;
 pub mod openbible;

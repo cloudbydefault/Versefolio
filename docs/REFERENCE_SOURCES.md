@@ -12,3 +12,12 @@ Pinned manifest: `data/sources/reference/SOURCE_MANIFEST.json` (immutable **comm
 Helper script (network): `scripts/acquire-reference.sh`
 
 Run `npm run build:reference` after sources are present. `npm run package:app` runs `verify:reference` only — it does not rebuild.
+
+## Offline atlas (Natural Earth)
+
+| Dataset | Acquire |
+|---------|---------|
+| Natural Earth 1:10m physical vectors | `npm run acquire:map` → `data/sources/map/natural-earth-10m/` (tag `v5.1.2` on nvkelso/natural-earth-vector) |
+| Optional 1:50m shaded relief | Same script (ZIP from naturalearthdata.com when available) |
+
+Build clipped atlas assets: `npm run build:map` → `public/map/atlas/` + `public/map/MANIFEST.json`. Verified by `npm run verify:map` before packaging.
