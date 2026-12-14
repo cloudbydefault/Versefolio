@@ -3,11 +3,12 @@ use crate::corpus::manifest::read_corpus_manifest;
 use crate::db::open_connection;
 use crate::db::scripture::{corpus_label, fts5_available, is_demo_fixture, migrate_scripture};
 use crate::db::workspace::{get_setting, migrate_workspace, set_setting};
+use crate::diagnostics_cache::DiagnosticsCache;
 use crate::error::AppResult;
 use crate::models::AppInitStatus;
 use rusqlite::Connection;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 pub struct AppState {
@@ -20,6 +21,7 @@ pub struct AppState {
     pub corpus_upgrade_message: Option<String>,
     pub bundled_content_fingerprint: Option<String>,
     pub app_version: String,
+    pub diagnostics_cache: Arc<DiagnosticsCache>,
 }
 
 impl AppState {
@@ -71,7 +73,18 @@ impl AppState {
             corpus_upgrade_message: upgrade_message,
             bundled_content_fingerprint,
             app_version,
+            diagnostics_cache: Arc::new(DiagnosticsCache::new()),
         })
+    }
+
+    /// After worker-thread annotation DB mutations, refresh the UI connection and caches.
+    pub fn after_annotation_mutation(&self) -> Result<(), String> {
+        self.diagnostics_cache.invalidate();
+        let conn = self.scripture.lock().map_err(|e| e.to_string())?;
+        migrate_scripture(&conn).map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);")
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn init_status(&self) -> AppResult<AppInitStatus> {

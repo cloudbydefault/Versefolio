@@ -17,7 +17,9 @@ pub fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
         })?;
     }
     let conn = Connection::open(path)?;
-    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode=WAL;")?;
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=30000;",
+    )?;
     Ok(conn)
 }
 

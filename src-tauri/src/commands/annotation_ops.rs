@@ -7,7 +7,7 @@ use crate::db::translation_annotations_job::{
 use crate::models::TranslationAnnotationValidation;
 use crate::state::AppState;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 fn new_op_id() -> String {
     format!(
@@ -233,6 +233,9 @@ pub async fn annotation_operation_replace(
                 };
                 hub_arc.set_progress(progress.clone());
                 emit_progress(&app_async, &progress);
+                if let Some(s) = app_async.try_state::<AppState>() {
+                    let _ = s.after_annotation_mutation();
+                }
             }
             Ok(Err(e)) => fail_emit(&app_async, &hub_arc, op_id_progress, "replace", e.to_string()),
             Err(_) => fail_emit(
@@ -301,6 +304,9 @@ pub async fn annotation_operation_remove(
                 };
                 hub_arc.set_progress(progress.clone());
                 emit_progress(&app_async, &progress);
+                if let Some(s) = app_async.try_state::<AppState>() {
+                    let _ = s.after_annotation_mutation();
+                }
             }
             Ok(Err(e)) => fail_emit(&app_async, &hub_arc, op_id_progress, "remove", e.to_string()),
             Err(_) => fail_emit(

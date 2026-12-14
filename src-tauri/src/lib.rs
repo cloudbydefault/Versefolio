@@ -1,6 +1,7 @@
 pub mod annotation_operation;
 mod commands;
 pub mod corpus;
+pub mod diagnostics_cache;
 pub mod db;
 pub mod error;
 pub mod import;

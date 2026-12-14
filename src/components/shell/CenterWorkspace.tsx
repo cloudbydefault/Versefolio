@@ -195,7 +195,9 @@ export function CenterWorkspace({
           <AboutPanel
             init={app.init}
             annotationOp={annotationOp}
-            onAnnotationsChanged={app.refreshEditionStrongAvailability}
+            onAnnotationsChanged={() =>
+              void app.refreshEditionStrongAvailability({ reloadChapter: false })
+            }
           />
         )}
       </div>

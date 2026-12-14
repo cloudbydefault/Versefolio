@@ -27,6 +27,7 @@ use crate::models::{
     VerseRef,
 };
 use crate::state::AppState;
+use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
@@ -221,22 +222,36 @@ pub fn navigate_chapter(
 }
 
 #[tauri::command]
-pub fn get_library_diagnostics(state: State<'_, AppState>) -> Result<LibraryDiagnostics, String> {
-    let conn = state.scripture.lock().unwrap();
+pub async fn get_library_diagnostics(
+    state: State<'_, AppState>,
+) -> Result<LibraryDiagnostics, String> {
+    if let Some(cached) = state.diagnostics_cache.get() {
+        return Ok(cached);
+    }
+    let scripture_path = state.scripture_path.clone();
     let active_corpus_path = state.scripture_path.display().to_string();
     let bundled_corpus_path = state
         .bundled_corpus_path
         .as_ref()
         .map(|p| p.display().to_string());
-    library_diagnostics(
-        &conn,
-        crate::db::scripture::LibraryDiagnosticsContext {
-            active_corpus_path: &active_corpus_path,
-            bundled_corpus_path: bundled_corpus_path.as_deref(),
-            bundled_fingerprint: state.bundled_content_fingerprint.as_deref(),
-        },
-    )
-    .map_err(|e| e.to_string())
+    let bundled_fingerprint = state.bundled_content_fingerprint.clone();
+    let cache = Arc::clone(&state.diagnostics_cache);
+    let diag = tauri::async_runtime::spawn_blocking(move || {
+        let conn = crate::db::open_connection(&scripture_path).map_err(|e| e.to_string())?;
+        library_diagnostics(
+            &conn,
+            crate::db::scripture::LibraryDiagnosticsContext {
+                active_corpus_path: &active_corpus_path,
+                bundled_corpus_path: bundled_corpus_path.as_deref(),
+                bundled_fingerprint: bundled_fingerprint.as_deref(),
+            },
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "Library diagnostics task failed".to_string())??;
+    cache.store(diag.clone());
+    Ok(diag)
 }
 
 #[tauri::command]
@@ -447,12 +462,21 @@ pub fn read_translation_annotations(
 }
 
 #[tauri::command]
-pub fn translation_annotations_status(
+pub async fn translation_annotations_status(
     edition_id: String,
     state: State<'_, AppState>,
 ) -> Result<crate::models::TranslationAnnotationEditionStatus, String> {
-    let conn = state.scripture.lock().unwrap();
-    let workspace = state.workspace.lock().unwrap();
-    crate::db::translation_annotations::edition_status_with_import_meta(&conn, &workspace, &edition_id)
+    let scripture_path = state.scripture_path.clone();
+    let workspace_path = state.workspace_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = crate::db::open_connection(&scripture_path).map_err(|e| e.to_string())?;
+        let workspace = crate::db::open_connection(&workspace_path).map_err(|e| e.to_string())?;
+        crate::db::workspace::migrate_workspace(&workspace).map_err(|e| e.to_string())?;
+        crate::db::translation_annotations::edition_status_with_import_meta(
+            &conn, &workspace, &edition_id,
+        )
         .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "Annotation status task failed".to_string())?
 }

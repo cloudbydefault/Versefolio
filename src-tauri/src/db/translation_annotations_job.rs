@@ -1,7 +1,10 @@
 use crate::annotation_operation::AnnotationOperationProgress;
 use crate::db::open_connection;
 use crate::db::scripture::{is_demo_fixture, migrate_scripture, validate_full_corpus};
-use crate::db::translation_annotations::{require_annotation_corpus, validate_jsonl};
+use crate::db::scripture_schema::{
+    drop_translation_word_annotations_table, ensure_translation_word_annotations_table,
+};
+use crate::db::translation_annotations::require_annotation_corpus;
 use crate::error::{AppError, AppResult};
 use crate::import::lexical_extract::VerseLexicalRecord;
 use crate::import::translation_align::align_spans_to_display;
@@ -124,9 +127,42 @@ pub struct JsonlScanStats {
     pub digest: String,
 }
 
-fn count_lines(path: &Path) -> AppResult<u64> {
-    let f = fs::File::open(path).map_err(|e| AppError::msg(e.to_string()))?;
-    Ok(BufReader::new(f).lines().count() as u64)
+fn translation_table_has_other_editions(
+    conn: &Connection,
+    edition_id: &str,
+) -> AppResult<bool> {
+    let others: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM translation_word_annotations WHERE edition_id != ?1",
+        params![edition_id],
+        |r| r.get(0),
+    )?;
+    Ok(others > 0)
+}
+
+fn ensure_annotation_indexes(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_trans_ann_verse
+            ON translation_word_annotations(edition_id, osis_id, chapter, verse_label);
+         CREATE INDEX IF NOT EXISTS idx_trans_ann_edition
+            ON translation_word_annotations(edition_id);",
+    )?;
+    Ok(())
+}
+
+fn activate_staging_by_table_swap(conn: &Connection, edition_id: &str) -> AppResult<u64> {
+    let count = staging_row_count(conn, edition_id)? as u64;
+    if translation_table_has_other_editions(conn, edition_id)? {
+        return Err(AppError::msg("Use row replace fallback"));
+    }
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS translation_word_annotations_retired;
+         ALTER TABLE translation_word_annotations RENAME TO translation_word_annotations_retired;
+         ALTER TABLE translation_word_annotations_staging RENAME TO translation_word_annotations;
+         DROP TABLE translation_word_annotations_retired;",
+    )?;
+    ensure_annotation_indexes(conn)?;
+    ensure_staging_schema(conn)?;
+    Ok(count)
 }
 
 pub fn scan_jsonl(
@@ -167,19 +203,6 @@ pub fn scan_jsonl(
         validation_digest: None,
     });
 
-    let mut format = validate_jsonl(path, edition_id)?;
-    if cancel.load(Ordering::SeqCst) {
-        return Err(AppError::msg("Cancelled"));
-    }
-
-    if !format.valid {
-        return Err(AppError::msg(if format.errors.is_empty() {
-            "JSONL format validation failed".into()
-        } else {
-            format.errors.join("; ")
-        }));
-    }
-
     if is_demo_fixture(&conn)? {
         return Err(AppError::msg("Demo fixture corpus active"));
     }
@@ -203,8 +226,13 @@ pub fn scan_jsonl(
     });
 
     let cache = VerseDisplayCache::load(&conn, edition_id)?;
-    let total_lines = count_lines(path)?;
     let digest = file_digest(path)?;
+    let mut lines_ok = 0u64;
+    let mut lines_skipped_edition = 0u64;
+    let mut annotated_words_jsonl = 0u64;
+    let mut annotated_verses_jsonl = std::collections::HashSet::<String>::new();
+    let mut format_errors: Vec<String> = Vec::new();
+    const MAX_FORMAT_ERRORS: usize = 40;
 
     if write_staging {
         ensure_staging_schema(&conn)?;
@@ -265,6 +293,9 @@ pub fn scan_jsonl(
         let rec: VerseLexicalRecord = match serde_json::from_str(&line) {
             Ok(r) => r,
             Err(e) => {
+                if format_errors.len() < MAX_FORMAT_ERRORS {
+                    format_errors.push(format!("line {line_no}: {e}"));
+                }
                 if errors.len() < MAX_ERRORS {
                     errors.push(format!("line {line_no}: {e}"));
                 }
@@ -272,7 +303,22 @@ pub fn scan_jsonl(
             }
         };
         if rec.edition_id != edition_id {
+            lines_skipped_edition += 1;
             continue;
+        }
+        lines_ok += 1;
+        let mut words_in_rec = 0u64;
+        for span in &rec.spans {
+            if !span.strong_id.is_empty() && !span.surface.is_empty() {
+                words_in_rec += 1;
+            }
+        }
+        if words_in_rec > 0 {
+            annotated_words_jsonl += words_in_rec;
+            annotated_verses_jsonl.insert(format!(
+                "{}:{}:{}",
+                rec.osis_id, rec.chapter, rec.verse_label
+            ));
         }
         if !cache.verse_exists(&rec.osis_id, rec.chapter, &rec.verse_label) {
             unmatched_verses += 1;
@@ -330,7 +376,7 @@ pub fn scan_jsonl(
                     "Checking corpus compatibility".into()
                 },
                 processed: line_no,
-                total: Some(total_lines),
+                total: None,
                 matched: matched_words,
                 unmatched: unmatched_words,
                 ambiguous: ambiguous_words,
@@ -359,7 +405,18 @@ pub fn scan_jsonl(
         ambiguous_words,
         errors,
     };
-    format.corpus_check = Some(corpus_check.clone());
+    let format_valid = format_errors.is_empty() && annotated_words_jsonl > 0;
+    let mut format = TranslationAnnotationValidation {
+        path: path.display().to_string(),
+        edition_id: edition_id.to_string(),
+        lines_ok,
+        lines_skipped_edition,
+        annotated_word_count: annotated_words_jsonl,
+        annotated_verse_count: annotated_verses_jsonl.len() as u64,
+        errors: format_errors,
+        valid: format_valid,
+        corpus_check: Some(corpus_check.clone()),
+    };
     if !corpus_check.compatible {
         format.valid = false;
         if write_staging {
@@ -434,30 +491,35 @@ pub fn activate_staging_replacement(
         validation_digest: file_digest(path).ok(),
     });
 
-    let tx = conn.unchecked_transaction()?;
-    tx.execute(
-        "DELETE FROM translation_word_annotations WHERE edition_id = ?1",
-        params![edition_id],
-    )?;
-    tx.execute(
-        "INSERT OR REPLACE INTO translation_word_annotations (
-            annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
-            surface, strong_ids, source_ref
-        )
-        SELECT annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
-               surface, strong_ids, source_ref
-        FROM translation_word_annotations_staging WHERE edition_id = ?1",
-        params![edition_id],
-    )?;
-    tx.execute(
-        "DELETE FROM translation_word_annotations_staging WHERE edition_id = ?1",
-        params![edition_id],
-    )?;
-    tx.commit()?;
+    let n = match activate_staging_by_table_swap(&conn, edition_id) {
+        Ok(n) => n,
+        Err(_) => {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute(
+                "DELETE FROM translation_word_annotations WHERE edition_id = ?1",
+                params![edition_id],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO translation_word_annotations (
+                annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
+                surface, strong_ids, source_ref
+            )
+            SELECT annotation_key, edition_id, osis_id, chapter, verse_label, word_index,
+                   surface, strong_ids, source_ref
+            FROM translation_word_annotations_staging WHERE edition_id = ?1",
+                params![edition_id],
+            )?;
+            tx.execute(
+                "DELETE FROM translation_word_annotations_staging WHERE edition_id = ?1",
+                params![edition_id],
+            )?;
+            tx.commit()?;
+            count as u64
+        }
+    };
 
     let workspace = open_connection(workspace_path)?;
     crate::db::workspace::migrate_workspace(&workspace)?;
-    let n = count as u64;
     let prov = serde_json::json!({
         "edition_id": edition_id,
         "path": path.display().to_string(),
@@ -475,6 +537,7 @@ pub fn activate_staging_replacement(
         &serde_json::json!({
             "source_annotation_records": stats.corpus_check.source_annotation_records,
             "reader_usable_words": n,
+            "annotated_verse_count": stats.corpus_check.matched_verses,
             "imported_at": chrono::Utc::now().to_rfc3339(),
         })
         .to_string(),
@@ -498,6 +561,57 @@ pub fn activate_staging_replacement(
     });
 
     Ok(n)
+}
+
+const DELETE_CHUNK: i64 = 25_000;
+
+fn delete_annotations_chunked(
+    conn: &Connection,
+    edition_id: &str,
+    operation_id: &str,
+    emit: &mut impl FnMut(AnnotationOperationProgress),
+) -> AppResult<u64> {
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM translation_word_annotations WHERE edition_id = ?1",
+        params![edition_id],
+        |r| r.get(0),
+    )?;
+    if total == 0 {
+        clear_staging(conn, edition_id)?;
+        return Ok(0);
+    }
+    let mut removed = 0u64;
+    let started = std::time::Instant::now();
+    loop {
+        let n = conn.execute(
+            "DELETE FROM translation_word_annotations WHERE rowid IN (
+                SELECT rowid FROM translation_word_annotations WHERE edition_id = ?1 LIMIT ?2
+             )",
+            params![edition_id, DELETE_CHUNK],
+        )? as u64;
+        if n == 0 {
+            break;
+        }
+        removed += n;
+        emit(AnnotationOperationProgress {
+            operation_id: operation_id.to_string(),
+            kind: "remove".into(),
+            stage: "Writing annotations".into(),
+            processed: removed,
+            total: Some(total as u64),
+            matched: 0,
+            unmatched: 0,
+            ambiguous: 0,
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            cancellable: false,
+            done: false,
+            success: false,
+            error: None,
+            validation_digest: None,
+        });
+    }
+    clear_staging(conn, edition_id)?;
+    Ok(removed)
 }
 
 pub fn remove_edition_job(
@@ -524,11 +638,22 @@ pub fn remove_edition_job(
         validation_digest: None,
     });
     let conn = open_connection(scripture_path)?;
-    let n = conn.execute(
-        "DELETE FROM translation_word_annotations WHERE edition_id = ?1",
-        params![edition_id],
-    )? as u64;
-    clear_staging(&conn, edition_id)?;
+    migrate_scripture(&conn)?;
+    let n = if translation_table_has_other_editions(&conn, edition_id)? {
+        delete_annotations_chunked(&conn, edition_id, operation_id, &mut emit)?
+    } else {
+        let before: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM translation_word_annotations WHERE edition_id = ?1",
+                params![edition_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        drop_translation_word_annotations_table(&conn)?;
+        ensure_translation_word_annotations_table(&conn)?;
+        ensure_staging_schema(&conn)?;
+        before as u64
+    };
     let workspace = open_connection(workspace_path)?;
     crate::db::workspace::set_setting(
         &workspace,

@@ -258,6 +258,27 @@ pub fn search_page(
     })
 }
 
+fn cached_schema_count<F>(conn: &Connection, key: &str, compute: F) -> AppResult<u64>
+where
+    F: FnOnce(&Connection) -> rusqlite::Result<i64>,
+{
+    if let Ok(raw) = conn.query_row(
+        "SELECT value FROM schema_meta WHERE key = ?1",
+        params![key],
+        |r| r.get::<_, String>(0),
+    ) {
+        if let Ok(n) = raw.parse::<u64>() {
+            return Ok(n);
+        }
+    }
+    let n = compute(conn)? as u64;
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+        params![key, n.to_string()],
+    );
+    Ok(n)
+}
+
 pub struct LibraryDiagnosticsContext<'a> {
     pub active_corpus_path: &'a str,
     pub bundled_corpus_path: Option<&'a str>,
@@ -305,11 +326,14 @@ pub fn library_diagnostics(
             |r| r.get(0),
         )
         .unwrap_or(0);
-    let greek_strong_annotated_tokens: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM ol_tokens WHERE edition_id='SBLGNT' AND strong_extended != ''",
-        [],
-        |r| r.get(0),
-    )?;
+    let greek_strong_annotated_tokens =
+        cached_schema_count(conn, "stats_greek_strong_tokens", |c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM ol_tokens WHERE edition_id='SBLGNT' AND strong_extended != ''",
+                [],
+                |r| r.get(0),
+            )
+        })?;
     let translation_annotations = ["LSG1910"]
         .iter()
         .filter_map(|ed| {
@@ -320,16 +344,20 @@ pub fn library_diagnostics(
         .bundled_fingerprint
         .map(|b| b == content_fingerprint)
         .unwrap_or(false);
-    let hebrew_token_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM ol_tokens WHERE language IN ('heb', 'arc')",
-        [],
-        |r| r.get(0),
-    )?;
-    let greek_token_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM ol_tokens WHERE language = 'grc'",
-        [],
-        |r| r.get(0),
-    )?;
+    let hebrew_token_count = cached_schema_count(conn, "stats_hebrew_tokens", |c| {
+        c.query_row(
+            "SELECT COUNT(*) FROM ol_tokens WHERE language IN ('heb', 'arc')",
+            [],
+            |r| r.get(0),
+        )
+    })?;
+    let greek_token_count = cached_schema_count(conn, "stats_greek_tokens", |c| {
+        c.query_row(
+            "SELECT COUNT(*) FROM ol_tokens WHERE language = 'grc'",
+            [],
+            |r| r.get(0),
+        )
+    })?;
     let is_demo = is_demo_fixture(conn)?;
     Ok(crate::models::LibraryDiagnostics {
         editions,
@@ -342,9 +370,9 @@ pub fn library_diagnostics(
         active_corpus_path: ctx.active_corpus_path.to_string(),
         bundled_content_fingerprint: ctx.bundled_fingerprint.map(str::to_string),
         bundled_matches_installed,
-        hebrew_token_count: hebrew_token_count as u64,
-        greek_token_count: greek_token_count as u64,
-        greek_strong_annotated_tokens: greek_strong_annotated_tokens as u64,
+        hebrew_token_count,
+        greek_token_count,
+        greek_strong_annotated_tokens,
         translation_annotations,
     })
 }

@@ -261,19 +261,7 @@ pub fn ensure_lexical_schema_v5(conn: &Connection) -> AppResult<()> {
     Ok(())
 }
 
-pub fn ensure_lexical_schema_v6(conn: &Connection) -> AppResult<()> {
-    let ver: i64 = conn
-        .query_row(
-            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(5);
-    if ver >= 6 {
-        return Ok(());
-    }
-    conn.execute_batch(
-        "
+const TRANSLATION_ANNOTATIONS_DDL: &str = "
         CREATE TABLE IF NOT EXISTS translation_word_annotations (
             annotation_key TEXT PRIMARY KEY,
             edition_id TEXT NOT NULL REFERENCES editions(id),
@@ -288,8 +276,32 @@ pub fn ensure_lexical_schema_v6(conn: &Connection) -> AppResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_trans_ann_verse
             ON translation_word_annotations(edition_id, osis_id, chapter, verse_label);
-        ",
-    )?;
+        CREATE INDEX IF NOT EXISTS idx_trans_ann_edition
+            ON translation_word_annotations(edition_id);
+";
+
+pub fn ensure_translation_word_annotations_table(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(TRANSLATION_ANNOTATIONS_DDL)?;
+    Ok(())
+}
+
+pub fn drop_translation_word_annotations_table(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch("DROP TABLE IF EXISTS translation_word_annotations;")?;
+    Ok(())
+}
+
+pub fn ensure_lexical_schema_v6(conn: &Connection) -> AppResult<()> {
+    let ver: i64 = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM schema_meta WHERE key='scripture_schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(5);
+    if ver >= 6 {
+        return Ok(());
+    }
+    conn.execute_batch(TRANSLATION_ANNOTATIONS_DDL)?;
     conn.execute(
         "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('scripture_schema_version', '6')",
         [],

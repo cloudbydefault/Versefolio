@@ -176,12 +176,14 @@ pub fn require_annotation_corpus(conn: &Connection, edition_id: &str) -> AppResu
 }
 
 pub fn edition_has_annotations(conn: &Connection, edition_id: &str) -> AppResult<bool> {
-    let n: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM translation_word_annotations WHERE edition_id = ?1 LIMIT 1",
-        params![edition_id],
-        |r| r.get(0),
-    )?;
-    Ok(n > 0)
+    let hit: Option<i32> = conn
+        .query_row(
+            "SELECT 1 FROM translation_word_annotations WHERE edition_id = ?1 LIMIT 1",
+            params![edition_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(hit.is_some())
 }
 
 pub fn list_chapter_annotations(
@@ -258,18 +260,37 @@ pub fn edition_status_with_import_meta(
     workspace: &Connection,
     edition_id: &str,
 ) -> AppResult<TranslationAnnotationEditionStatus> {
-    let mut st = edition_status(conn, edition_id)?;
-    if let Ok(Some(raw)) = crate::db::workspace::get_setting(
-        workspace,
-        &format!("translation_import_meta:{edition_id}"),
-    ) {
+    let meta_key = format!("translation_import_meta:{edition_id}");
+    if let Ok(Some(raw)) = crate::db::workspace::get_setting(workspace, &meta_key) {
+        if raw.trim().is_empty() {
+            return Ok(TranslationAnnotationEditionStatus {
+                edition_id: edition_id.to_string(),
+                annotation_count: 0,
+                annotated_verse_count: 0,
+                source_annotation_records: None,
+                reader_usable_words: 0,
+                source_ref: None,
+            });
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-            st.source_annotation_records = v
-                .get("source_annotation_records")
-                .and_then(|x| x.as_u64());
+            if let Some(reader) = v.get("reader_usable_words").and_then(|x| x.as_u64()) {
+                return Ok(TranslationAnnotationEditionStatus {
+                    edition_id: edition_id.to_string(),
+                    annotation_count: reader,
+                    annotated_verse_count: v
+                        .get("annotated_verse_count")
+                        .and_then(|x| x.as_u64())
+                        .unwrap_or(0),
+                    source_annotation_records: v
+                        .get("source_annotation_records")
+                        .and_then(|x| x.as_u64()),
+                    reader_usable_words: reader,
+                    source_ref: None,
+                });
+            }
         }
     }
-    Ok(st)
+    edition_status(conn, edition_id)
 }
 
 pub fn validate_jsonl(

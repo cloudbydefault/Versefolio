@@ -157,17 +157,21 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     return verses;
   }, []);
 
-  const refreshEditionStrongAvailability = useCallback(async () => {
-    try {
-      const has = await api.editionHasTranslationStrong("LSG1910");
-      setEditionStrongAvailable(has);
-      if (editionId === "LSG1910" && osisId && chapter) {
-        await loadChapter(editionId, osisId, chapter);
+  const refreshEditionStrongAvailability = useCallback(
+    async (opts?: { reloadChapter?: boolean }) => {
+      try {
+        const has = await api.editionHasTranslationStrong("LSG1910");
+        setEditionStrongAvailable(has);
+        const reload = opts?.reloadChapter ?? true;
+        if (reload && editionId === "LSG1910" && osisId && chapter) {
+          await loadChapter(editionId, osisId, chapter);
+        }
+      } catch {
+        setEditionStrongAvailable(false);
       }
-    } catch {
-      setEditionStrongAvailable(false);
-    }
-  }, [editionId, osisId, chapter, loadChapter]);
+    },
+    [editionId, osisId, chapter, loadChapter],
+  );
 
   useEffect(() => {
     (async () => {

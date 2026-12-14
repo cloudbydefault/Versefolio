@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { AppInitStatus, LibraryDiagnostics } from "../../types";
 import type { AnnotationOperationApi } from "../../hooks/useAnnotationOperation";
 import { LibraryAnnotationsPanel } from "./LibraryAnnotationsPanel";
+import { Button } from "../ui";
 
 export function AboutPanel({
   init,
@@ -14,9 +15,34 @@ export function AboutPanel({
   onAnnotationsChanged?: () => void;
 }) {
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagError, setDiagError] = useState<string | null>(null);
+
+  const loadDiagnostics = useCallback(() => {
+    setDiagLoading(true);
+    setDiagError(null);
+    void api
+      .libraryDiagnostics()
+      .then((d) => {
+        setDiag(d);
+      })
+      .catch((e) => {
+        setDiag(null);
+        setDiagError(String(e));
+      })
+      .finally(() => setDiagLoading(false));
+  }, []);
+
   useEffect(() => {
-    void api.libraryDiagnostics().then(setDiag).catch(() => setDiag(null));
-  }, [init?.is_demo_fixture, init?.corpus_upgrade_message]);
+    loadDiagnostics();
+  }, [init?.is_demo_fixture, init?.corpus_upgrade_message, loadDiagnostics]);
+
+  useEffect(() => {
+    const { progress } = annotationOp;
+    if (progress?.done && progress.success && progress.kind !== "validate") {
+      loadDiagnostics();
+    }
+  }, [annotationOp, loadDiagnostics]);
 
   if (!init) return null;
   return (
@@ -36,6 +62,21 @@ export function AboutPanel({
       {init.corpus_upgrade_message && (
         <p style={{ color: "var(--color-text-secondary)" }}>{init.corpus_upgrade_message}</p>
       )}
+      <div className="library-annotations__actions" style={{ marginBottom: 12 }}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={loadDiagnostics}
+          disabled={diagLoading}
+        >
+          {diagLoading ? "Refreshing diagnostics…" : "Refresh diagnostics"}
+        </Button>
+      </div>
+      {diagError && (
+        <p className="library-annotations__message" role="alert">
+          {diagError}
+        </p>
+      )}
       <dl>
         <dt>Application</dt>
         <dd>v{init.app_version}</dd>
@@ -43,6 +84,12 @@ export function AboutPanel({
         <dd>{init.corpus_label}</dd>
         <dt>Demo fixture</dt>
         <dd>{init.is_demo_fixture ? "Yes" : "No"}</dd>
+        {diagLoading && !diag && (
+          <>
+            <dt>Library statistics</dt>
+            <dd>Loading…</dd>
+          </>
+        )}
         {diag?.editions.map((e) => (
           <div key={e.edition_id} style={{ display: "contents" }}>
             <dt>{e.edition_id}</dt>
