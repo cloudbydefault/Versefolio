@@ -477,6 +477,39 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
+.reading-mode-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.reading-settings-popover {
+  position: relative;
+}
+
+.reading-settings-popover__panel {
+  visibility: hidden;
+  width: min(320px, 92vw);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reading-settings-popover__row {
+  display: grid;
+  gap: 4px;
+}
+
+.vf-range {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
 .reading-settings {
   display: grid;
   gap: var(--space-3);

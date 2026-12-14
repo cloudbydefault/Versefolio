@@ -1,25 +1,37 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  SlidersHorizontal,
-} from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { verseKey } from "../../types";
+import type { ReadingSettings } from "../../hooks/useReadingSettings";
 import { useReadingSettings } from "../../hooks/useReadingSettings";
 import { highlightLatinText } from "../../lib/highlight";
 import { BookChapterPopover } from "../reader/BookChapterPopover";
 import { OlScriptureReader } from "../reader/OlScriptureReader";
+import { ReadingSettingsPopover } from "../reader/ReadingSettingsPopover";
 import { SelectionToolbar } from "../reader/SelectionToolbar";
-import { Button, Input, Label, Select } from "../ui";
+import { Button, Input, Select } from "../ui";
 import { AboutPanel } from "./AboutPanel";
 import { LexiconWorkspace } from "./LexiconWorkspace";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
+const READING_MODES: {
+  id: ReadingSettings["readingMode"];
+  label: string;
+  disabled?: (app: App) => boolean;
+}[] = [
+  { id: "translation", label: "Translation" },
+  {
+    id: "strongs",
+    label: "Strong's",
+    disabled: (a) => !a.editionStrongAvailable || a.editionId !== "LSG1910",
+  },
+  { id: "original", label: "Original" },
+  { id: "parallel", label: "Parallel" },
+  { id: "interlinear", label: "Interlinear" },
+];
+
 export function CenterWorkspace({ app }: { app: App }) {
   const { settings, setSettings } = useReadingSettings();
-  const [showReadingSettings, setShowReadingSettings] = useState(false);
 
   const editionLabel = app.editionId === "LSG1910" ? "Louis Segond 1910" : "Berean Standard Bible";
 
@@ -66,15 +78,25 @@ export function CenterWorkspace({ app }: { app: App }) {
             <Button variant="ghost" size="icon" aria-label="Next chapter" onClick={() => void app.stepChapter(1)}>
               <ChevronRight size={16} />
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-expanded={showReadingSettings}
-              onClick={() => setShowReadingSettings((v) => !v)}
-            >
-              <SlidersHorizontal size={14} />
-              Reading
-            </Button>
+            <div className="reading-mode-toolbar" role="toolbar" aria-label="Reading mode">
+              {READING_MODES.map((m) => (
+                <Button
+                  key={m.id}
+                  variant={settings.readingMode === m.id ? "primary" : "ghost"}
+                  size="sm"
+                  disabled={m.disabled?.(app)}
+                  onClick={() => setSettings({ ...settings, readingMode: m.id })}
+                >
+                  {m.label}
+                </Button>
+              ))}
+            </div>
+            <ReadingSettingsPopover
+              settings={settings}
+              setSettings={setSettings}
+              strongsAvailable={app.editionStrongAvailable}
+              editionIsLsg={app.editionId === "LSG1910"}
+            />
           </>
         )}
 
@@ -90,90 +112,6 @@ export function CenterWorkspace({ app }: { app: App }) {
           </Select>
         )}
       </header>
-
-      {showReadingSettings && app.centerView === "scripture" && (
-        <div className="reading-settings" style={{ margin: "12px 16px 0" }}>
-          <Label>Font size ({settings.fontSize}px)</Label>
-          <input
-            type="range"
-            min={15}
-            max={24}
-            value={settings.fontSize}
-            onChange={(e) => setSettings({ ...settings, fontSize: Number(e.target.value) })}
-          />
-          <Label>Line height ({settings.lineHeight.toFixed(2)})</Label>
-          <input
-            type="range"
-            min={150}
-            max={220}
-            value={settings.lineHeight * 100}
-            onChange={(e) =>
-              setSettings({ ...settings, lineHeight: Number(e.target.value) / 100 })
-            }
-          />
-          <Label>Verse spacing ({settings.verseSpacing.toFixed(1)}em)</Label>
-          <input
-            type="range"
-            min={0}
-            max={12}
-            value={settings.verseSpacing * 10}
-            onChange={(e) =>
-              setSettings({ ...settings, verseSpacing: Number(e.target.value) / 10 })
-            }
-          />
-          <Label>Reading width ({settings.maxWidth}ch)</Label>
-          <input
-            type="range"
-            min={52}
-            max={88}
-            value={settings.maxWidth}
-            onChange={(e) => setSettings({ ...settings, maxWidth: Number(e.target.value) })}
-          />
-          <Label>Original text size ({settings.olFontSize}px)</Label>
-          <input
-            type="range"
-            min={16}
-            max={28}
-            value={settings.olFontSize}
-            onChange={(e) => setSettings({ ...settings, olFontSize: Number(e.target.value) })}
-          />
-          <Label htmlFor="reading-mode">Reading mode</Label>
-          <Select
-            id="reading-mode"
-            aria-label="Reading mode"
-            value={settings.readingMode}
-            onChange={(e) =>
-              setSettings({
-                ...settings,
-                readingMode: e.target.value as typeof settings.readingMode,
-              })
-            }
-          >
-            <option value="translation">Translation</option>
-            <option value="original">Original language</option>
-            <option value="parallel">Parallel</option>
-            <option value="interlinear">Interlinear</option>
-            <option
-              value="strongs"
-              disabled={!app.editionStrongAvailable || app.editionId !== "LSG1910"}
-            >
-              Strong&apos;s (LSG annotations)
-            </option>
-          </Select>
-          {settings.readingMode === "strongs" && (
-            <label className="vf-inline-check">
-              <input
-                type="checkbox"
-                checked={settings.showStrongNumbers}
-                onChange={(e) =>
-                  setSettings({ ...settings, showStrongNumbers: e.target.checked })
-                }
-              />
-              Show Strong numbers
-            </label>
-          )}
-        </div>
-      )}
 
       <div className="workspace__body">
         {app.loading && <div className="vf-empty">Loading workspace…</div>}

@@ -15,11 +15,18 @@ import { ToastHost } from "./ToastHost";
 import { PanelRightOpen } from "lucide-react";
 
 export function AppShell() {
-  const app = useVersefolioApp();
   const inspectorRef = useRef<ImperativePanelHandle>(null);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
     return localStorage.getItem("vf-inspector-collapsed") === "1";
   });
+
+  const expandInspector = () => {
+    inspectorRef.current?.expand();
+    setInspectorCollapsed(false);
+    localStorage.setItem("vf-inspector-collapsed", "0");
+  };
+
+  const app = useVersefolioApp({ onExpandInspector: expandInspector });
 
   useEffect(() => {
     if (inspectorCollapsed) inspectorRef.current?.collapse();
@@ -29,12 +36,6 @@ export function AppShell() {
     inspectorRef.current?.collapse();
     setInspectorCollapsed(true);
     localStorage.setItem("vf-inspector-collapsed", "1");
-  };
-
-  const expandInspector = () => {
-    inspectorRef.current?.expand();
-    setInspectorCollapsed(false);
-    localStorage.setItem("vf-inspector-collapsed", "0");
   };
 
   return (

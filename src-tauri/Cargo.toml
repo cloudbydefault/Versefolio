@@ -38,6 +38,10 @@ path = "src/bin/repair_corpus_post.rs"
 name = "run_greek_overlay"
 path = "src/bin/run_greek_overlay.rs"
 
+[[bin]]
+name = "extract_lsg_strong_jsonl"
+path = "src/bin/extract_lsg_strong_jsonl.rs"
+
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

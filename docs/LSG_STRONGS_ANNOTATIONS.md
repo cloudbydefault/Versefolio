@@ -3,7 +3,9 @@
 ## Current state
 
 - Louis Segond 1910 USFM under `data/sources/usfm/fraLSG_usfm/` contains `\w …|strong="G####"\w*` markup.
-- Corpus build may emit `lexical.jsonl` via `import/lexical_extract.rs` for **local validation only**.
+- Emit or refresh JSONL **without** rebuilding `scripture.sqlite`: `npm run extract:lsg-strong` (`extract_lsg_strong_jsonl` reads `data/sources/usfm/fraLSG_usfm/` only).
+- Extraction uses the same nesting-aware `\w` / `\+w` parser as display stripping (`usfm_strip::extract_lexical_spans`).
+- Import aligns spans to canonical `display_text` word indices; only verified rows are stored for the reader.
 - **Not included** in release `scripture.sqlite` or redistribution artifacts.
 
 ## Licensing status (0.2.2 audit)

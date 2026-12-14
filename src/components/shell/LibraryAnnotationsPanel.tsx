@@ -125,9 +125,17 @@ export function LibraryAnnotationsPanel({
       </p>
       {status && status.annotation_count > 0 && (
         <p className="library-annotations__status">
-          Installed locally:{" "}
-          <strong>{status.annotation_count.toLocaleString()}</strong> annotated words across{" "}
+          Reader-usable spans:{" "}
+          <strong>{(status.reader_usable_words ?? status.annotation_count).toLocaleString()}</strong>{" "}
+          clickable words across{" "}
           <strong>{status.annotated_verse_count.toLocaleString()}</strong> verse labels.
+          {status.source_annotation_records != null && (
+            <>
+              {" "}
+              (Source JSONL records:{" "}
+              <strong>{status.source_annotation_records.toLocaleString()}</strong>.)
+            </>
+          )}
         </p>
       )}
       <div className="library-annotations__actions">
@@ -187,14 +195,18 @@ export function LibraryAnnotationsPanel({
             <>
               <dt>Corpus compatible</dt>
               <dd>{validation.corpus_check.compatible ? "Yes" : "No"}</dd>
+              <dt>Source annotation records</dt>
+              <dd>{validation.corpus_check.source_annotation_records.toLocaleString()}</dd>
               <dt>Matched verses</dt>
               <dd>{validation.corpus_check.matched_verses.toLocaleString()}</dd>
               <dt>Unmatched verses</dt>
               <dd>{validation.corpus_check.unmatched_verses.toLocaleString()}</dd>
-              <dt>Matched words</dt>
+              <dt>Reader-matched words</dt>
               <dd>{validation.corpus_check.matched_words.toLocaleString()}</dd>
               <dt>Unmatched words</dt>
               <dd>{validation.corpus_check.unmatched_words.toLocaleString()}</dd>
+              <dt>Ambiguous merges</dt>
+              <dd>{validation.corpus_check.ambiguous_words.toLocaleString()}</dd>
             </>
           )}
         </dl>

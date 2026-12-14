@@ -179,6 +179,86 @@ fn collapse_spaces(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsfmLexicalSpan {
+    pub surface: String,
+    pub strong_id: String,
+}
+
+/// Extract word-level Strong markers using the same nesting rules as [strip_inline_usfm].
+pub fn extract_lexical_spans(input: &str) -> Vec<UsfmLexicalSpan> {
+    extract_lexical_spans_inner(input)
+}
+
+fn extract_lexical_spans_inner(input: &str) -> Vec<UsfmLexicalSpan> {
+    let mut spans = Vec::new();
+    let mut i = 0;
+    let bytes = input.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if let Some((name, len)) = read_marker(input, i) {
+                i += len;
+                if is_word_marker(&name) {
+                    if let Some((body, consumed)) = take_word_marker_raw_body(input, i) {
+                        if let Some(span) = parse_word_strong(&body) {
+                            spans.push(span);
+                        }
+                        i += consumed;
+                    }
+                    continue;
+                }
+                if is_drop_block(&name) {
+                    if let Some(consumed) = skip_balanced_block(input, i, &name) {
+                        i += consumed;
+                    }
+                    continue;
+                }
+                if is_keep_block(&name) {
+                    if let Some((inner, consumed)) = take_balanced_block_body(input, i, &name) {
+                        spans.extend(extract_lexical_spans_inner(&inner));
+                        i += consumed;
+                    }
+                    continue;
+                }
+                continue;
+            }
+        }
+        let ch = input[i..].chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    spans
+}
+
+fn take_word_marker_raw_body(s: &str, start: usize) -> Option<(String, usize)> {
+    let mut i = start;
+    let bytes = s.as_bytes();
+    let body_start = i;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if let Some((name, len)) = read_marker(s, i) {
+                if name == "w*" || name == "+w*" || name == "-w*" {
+                    let body = s[body_start..i].to_string();
+                    return Some((body, i + len - start));
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn parse_word_strong(body: &str) -> Option<UsfmLexicalSpan> {
+    let pipe = body.find("|strong=\"")?;
+    let surface = body[..pipe].trim().to_string();
+    let after = &body[pipe + 9..];
+    let end = after.find('"')?;
+    let strong_id = after[..end].trim().to_string();
+    if surface.is_empty() || strong_id.is_empty() {
+        return None;
+    }
+    Some(UsfmLexicalSpan { surface, strong_id })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +289,15 @@ mod tests {
         assert!(!t.contains("o 3.16"));
         assert!(t.contains("Car Dieu"));
         assert!(t.contains("vie éternelle"));
+    }
+
+    #[test]
+    fn extracts_lexical_spans_without_usfm_leakage() {
+        let raw = r#"\v 1 Au \w commencement|strong="H7225"\w* Dieu \w créa|strong="H1254"\w* les \w cieux|strong="H8064"\w* et la \w terre|strong="H8064"\w*."#;
+        let spans = extract_lexical_spans(raw);
+        assert!(spans.iter().all(|s| !s.surface.contains("\\w")));
+        assert_eq!(spans[0].surface, "commencement");
+        assert_eq!(spans[0].strong_id, "H7225");
     }
 
     #[test]

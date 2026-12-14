@@ -5,7 +5,7 @@ use crate::db::scripture_schema::{
 use crate::error::{AppError, AppResult};
 use crate::import::aliases::rebuild_book_aliases;
 use crate::import::osis::{order_index, testament_for_osis, CANONICAL_ORDER};
-use crate::import::lexical_extract::{extract_lexical_spans, write_lexical_jsonl, VerseLexicalRecord};
+use crate::import::lexical_extract::{extract_lexical_spans_from_usfm, write_lexical_jsonl, VerseLexicalRecord};
 use crate::import::usfm_parse::parse_usfm_file;
 use crate::search::normalize::search_key_from_display;
 use rusqlite::{params, Connection};
@@ -187,7 +187,7 @@ fn import_edition(
         }
         for v in &book.verses {
             if let Some(buf) = lexical_out.as_mut() {
-                let spans = extract_lexical_spans(&v.raw_usfm);
+                let spans = extract_lexical_spans_from_usfm(&v.raw_usfm);
                 if !spans.is_empty() {
                     buf.push(VerseLexicalRecord {
                         edition_id: edition_id.to_string(),

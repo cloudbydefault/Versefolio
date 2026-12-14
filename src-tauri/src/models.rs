@@ -131,8 +131,12 @@ pub struct LibraryDiagnostics {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationAnnotationEditionStatus {
     pub edition_id: String,
+    /// Rows in `translation_word_annotations` (reader-verified word spans).
     pub annotation_count: u64,
     pub annotated_verse_count: u64,
+    /// Source JSONL span records at last import (if recorded).
+    pub source_annotation_records: Option<u64>,
+    pub reader_usable_words: u64,
     pub source_ref: Option<String>,
 }
 
@@ -154,8 +158,12 @@ pub struct TranslationAnnotationCorpusCheck {
     pub compatible: bool,
     pub matched_verses: u64,
     pub unmatched_verses: u64,
+    /// Lexical span records in JSONL (source annotations).
+    pub source_annotation_records: u64,
+    /// Spans aligned to a display-text word (reader-usable).
     pub matched_words: u64,
     pub unmatched_words: u64,
+    pub ambiguous_words: u64,
     pub errors: Vec<String>,
 }
 

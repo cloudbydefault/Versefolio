@@ -158,8 +158,10 @@ export interface TranslationAnnotationCorpusCheck {
   compatible: boolean;
   matched_verses: number;
   unmatched_verses: number;
+  source_annotation_records: number;
   matched_words: number;
   unmatched_words: number;
+  ambiguous_words: number;
   errors: string[];
 }
 
@@ -189,6 +191,8 @@ export interface TranslationAnnotationEditionStatus {
   edition_id: string;
   annotation_count: number;
   annotated_verse_count: number;
+  source_annotation_records?: number | null;
+  reader_usable_words: number;
   source_ref: string | null;
 }
 

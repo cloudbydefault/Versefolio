@@ -43,8 +43,13 @@ fn validate_and_roundtrip_jsonl_when_present() {
     fs::copy(bundle, &db_path).unwrap();
     let conn = versefolio_lib::db::open_connection(&db_path).unwrap();
     migrate_scripture(&conn).unwrap();
+    let full = validate_jsonl_with_corpus(&conn, &jsonl, "LSG1910").unwrap();
     let n = import_jsonl(&conn, "LSG1910", &jsonl).unwrap();
-    assert_eq!(n, report.annotated_word_count);
+    assert!(n > 10_000);
+    assert!(n <= report.annotated_word_count);
+    if let Some(c) = full.corpus_check {
+        assert_eq!(n, c.matched_words);
+    }
     let cleared = clear_edition(&conn, "LSG1910").unwrap();
     assert_eq!(cleared, n);
 }

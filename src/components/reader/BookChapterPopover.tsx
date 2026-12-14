@@ -23,6 +23,7 @@ export function BookChapterPopover({
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"OT" | "NT">("OT");
+  const [navTab, setNavTab] = useState<"chapter" | "verse">("chapter");
   const [filter, setFilter] = useState("");
   const [draftOsis, setDraftOsis] = useState(osisId);
   const [chapters, setChapters] = useState<ChapterMeta[]>([]);
@@ -43,6 +44,7 @@ export function BookChapterPopover({
     if (!open) return;
     setDraftOsis(osisId);
     setDraftChapter(chapter);
+    setNavTab("chapter");
     void api.getBookChapters(editionId, osisId).then(setChapters);
   }, [open, editionId, osisId, chapter]);
 
@@ -52,9 +54,9 @@ export function BookChapterPopover({
   }, [draftOsis, editionId, open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || navTab !== "verse") return;
     void api.getVerseLabels(editionId, draftOsis, draftChapter).then(setVerseLabels);
-  }, [draftOsis, draftChapter, editionId, open]);
+  }, [draftOsis, draftChapter, editionId, open, navTab]);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -96,7 +98,7 @@ export function BookChapterPopover({
       zIndex: 200,
       visibility: "visible",
     });
-  }, [open, filtered.length, chapters.length, verseLabels.length, tab]);
+  }, [open, filtered.length, chapters.length, verseLabels.length, tab, navTab]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,12 +111,14 @@ export function BookChapterPopover({
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  const onKey = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    },
-    [],
-  );
+  const onKey = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "Escape") setOpen(false);
+  }, []);
+
+  const openChapter = (book: string, ch: number) => {
+    onSelect(book, ch);
+    setOpen(false);
+  };
 
   return (
     <div className="book-chapter-popover" ref={rootRef} onKeyDown={onKey}>
@@ -171,44 +175,74 @@ export function BookChapterPopover({
               </li>
             ))}
           </ul>
-          <div className="book-chapter-popover__chapters" aria-label="Chapters">
-            {chapters.map((c) => (
-              <button
-                key={c.chapter}
-                type="button"
-                className={draftChapter === c.chapter ? "is-current" : ""}
-                onClick={() => setDraftChapter(c.chapter)}
-              >
-                {c.chapter}
-              </button>
-            ))}
+          <div className="book-chapter-popover__tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={navTab === "chapter"}
+              className={navTab === "chapter" ? "is-active" : ""}
+              onClick={() => setNavTab("chapter")}
+            >
+              Chapter
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={navTab === "verse"}
+              className={navTab === "verse" ? "is-active" : ""}
+              onClick={() => setNavTab("verse")}
+            >
+              Go to verse
+            </button>
           </div>
-          <div className="book-chapter-popover__chapters" aria-label="Verses">
-            {verseLabels.map((v) => (
-              <button
-                key={`${v.verse}-${v.verse_label}`}
-                type="button"
-                title={v.verse_label}
-                onClick={() => {
-                  onSelect(draftOsis, draftChapter);
-                  onSelectVerse?.(draftOsis, draftChapter, v.verse);
-                  setOpen(false);
-                }}
-              >
-                {v.verse_label}
-              </button>
-            ))}
-          </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              onSelect(draftOsis, draftChapter);
-              setOpen(false);
-            }}
-          >
-            Go to chapter {draftChapter}
-          </Button>
+          {navTab === "chapter" && (
+            <div className="book-chapter-popover__chapters" aria-label="Chapters">
+              {chapters.map((c) => (
+                <button
+                  key={c.chapter}
+                  type="button"
+                  className={
+                    draftOsis === osisId && c.chapter === chapter ? "is-current" : ""
+                  }
+                  onClick={() => openChapter(draftOsis, c.chapter)}
+                >
+                  {c.chapter}
+                </button>
+              ))}
+            </div>
+          )}
+          {navTab === "verse" && (
+            <>
+              <div className="book-chapter-popover__chapters" aria-label="Chapters for verse picker">
+                {chapters.map((c) => (
+                  <button
+                    key={c.chapter}
+                    type="button"
+                    className={draftChapter === c.chapter ? "is-current" : ""}
+                    onClick={() => setDraftChapter(c.chapter)}
+                  >
+                    {c.chapter}
+                  </button>
+                ))}
+              </div>
+              <div className="book-chapter-popover__chapters" aria-label="Verses">
+                {verseLabels.map((v) => (
+                  <button
+                    key={`${v.verse}-${v.verse_label}`}
+                    type="button"
+                    title={v.verse_label}
+                    onClick={() => {
+                      onSelect(draftOsis, draftChapter);
+                      onSelectVerse?.(draftOsis, draftChapter, v.verse);
+                      setOpen(false);
+                    }}
+                  >
+                    {v.verse_label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

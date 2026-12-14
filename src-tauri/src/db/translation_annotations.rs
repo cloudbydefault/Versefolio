@@ -1,6 +1,7 @@
 use crate::db::scripture::{is_demo_fixture, validate_full_corpus};
 use crate::error::{AppError, AppResult};
 use crate::import::lexical_extract::VerseLexicalRecord;
+use crate::import::translation_align::align_spans_to_display;
 use crate::models::{
     TranslationAnnotationCorpusCheck, TranslationAnnotationEditionStatus,
     TranslationAnnotationValidation, TranslationWordAnnotation,
@@ -181,8 +182,29 @@ pub fn edition_status(conn: &Connection, edition_id: &str) -> AppResult<Translat
         edition_id: edition_id.to_string(),
         annotation_count: annotation_count as u64,
         annotated_verse_count: verse_count as u64,
+        source_annotation_records: None,
+        reader_usable_words: annotation_count as u64,
         source_ref,
     })
+}
+
+pub fn edition_status_with_import_meta(
+    conn: &Connection,
+    workspace: &Connection,
+    edition_id: &str,
+) -> AppResult<TranslationAnnotationEditionStatus> {
+    let mut st = edition_status(conn, edition_id)?;
+    if let Ok(Some(raw)) = crate::db::workspace::get_setting(
+        workspace,
+        &format!("translation_import_meta:{edition_id}"),
+    ) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            st.source_annotation_records = v
+                .get("source_annotation_records")
+                .and_then(|x| x.as_u64());
+        }
+    }
+    Ok(st)
 }
 
 pub fn validate_jsonl(
@@ -294,8 +316,10 @@ pub fn check_jsonl_against_corpus(
             compatible: false,
             matched_verses: 0,
             unmatched_verses: 0,
+            source_annotation_records: 0,
             matched_words: 0,
             unmatched_words: 0,
+            ambiguous_words: 0,
             errors: vec![
                 "Active library is the demo fixture — install the complete corpus before importing annotations."
                     .into(),
@@ -310,8 +334,10 @@ pub fn check_jsonl_against_corpus(
             compatible: false,
             matched_verses: 0,
             unmatched_verses: 0,
+            source_annotation_records: 0,
             matched_words: 0,
             unmatched_words: 0,
+            ambiguous_words: 0,
             errors,
         });
     }
@@ -321,8 +347,10 @@ pub fn check_jsonl_against_corpus(
     let reader = BufReader::new(f);
     let mut matched_verses = 0u64;
     let mut unmatched_verses = 0u64;
+    let mut source_annotation_records = 0u64;
     let mut matched_words = 0u64;
     let mut unmatched_words = 0u64;
+    let mut ambiguous_words = 0u64;
     let mut line_no = 0u64;
     for line in reader.lines() {
         line_no += 1;
@@ -360,35 +388,26 @@ pub fn check_jsonl_against_corpus(
             rec.chapter,
             &rec.verse_label,
         )?;
-        let tokens: Vec<String> = display
-            .as_deref()
-            .unwrap_or("")
-            .split_whitespace()
-            .map(|s| s.to_lowercase())
-            .collect();
-        for (idx, span) in rec.spans.iter().enumerate() {
-            if span.strong_id.is_empty() || span.surface.is_empty() {
-                continue;
-            }
-            let surface = span.surface.to_lowercase();
-            let ok = tokens
-                .get(idx)
-                .map(|t| t.contains(&surface) || surface.contains(t.as_str()))
-                .unwrap_or(false);
-            if ok {
-                matched_words += 1;
-            } else {
-                unmatched_words += 1;
-            }
-        }
+        let display = display.unwrap_or_default();
+        source_annotation_records += rec
+            .spans
+            .iter()
+            .filter(|s| !s.strong_id.is_empty() && !s.surface.is_empty())
+            .count() as u64;
+        let (_, st) = align_spans_to_display(&display, &rec.spans);
+        matched_words += st.matched;
+        unmatched_words += st.unmatched;
+        ambiguous_words += st.ambiguous;
     }
     let compatible = errors.is_empty() && unmatched_verses == 0 && matched_verses > 0;
     Ok(TranslationAnnotationCorpusCheck {
         compatible,
         matched_verses,
         unmatched_verses,
+        source_annotation_records,
         matched_words,
         unmatched_words,
+        ambiguous_words,
         errors,
     })
 }
@@ -446,13 +465,19 @@ pub fn import_jsonl(conn: &Connection, edition_id: &str, path: &Path) -> AppResu
             if rec.edition_id != edition_id {
                 continue;
             }
-            for (idx, span) in rec.spans.iter().enumerate() {
-                if span.strong_id.is_empty() || span.surface.is_empty() {
-                    continue;
-                }
+                let display = verse_display_text(
+                &tx,
+                edition_id,
+                &rec.osis_id,
+                rec.chapter,
+                &rec.verse_label,
+            )?
+            .unwrap_or_default();
+            let (aligned, _) = align_spans_to_display(&display, &rec.spans);
+            for a in aligned {
                 let key = format!(
-                    "{edition_id}:{}:{}:{}:{idx}",
-                    rec.osis_id, rec.chapter, rec.verse_label
+                    "{edition_id}:{}:{}:{}:{}",
+                    rec.osis_id, rec.chapter, rec.verse_label, a.word_index
                 );
                 stmt.execute(params![
                     key,
@@ -460,9 +485,9 @@ pub fn import_jsonl(conn: &Connection, edition_id: &str, path: &Path) -> AppResu
                     rec.osis_id,
                     rec.chapter,
                     rec.verse_label,
-                    idx as i64,
-                    span.surface,
-                    span.strong_id,
+                    a.word_index as i64,
+                    a.surface,
+                    a.strong_ids,
                     format!("jsonl:{}", path.display())
                 ])?;
                 count += 1;

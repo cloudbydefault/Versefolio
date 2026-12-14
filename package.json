@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build:corpus": "cargo run --release --bin build_corpus --manifest-path src-tauri/Cargo.toml",
+    "extract:lsg-strong": "cargo run --release --bin extract_lsg_strong_jsonl --manifest-path src-tauri/Cargo.toml",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",

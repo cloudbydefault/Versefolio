@@ -453,6 +453,12 @@ pub fn import_translation_annotations_jsonl(
     state: State<'_, AppState>,
 ) -> Result<u64, String> {
     let conn = state.scripture.lock().unwrap();
+    let validation = crate::db::translation_annotations::validate_jsonl_with_corpus(
+        &conn,
+        std::path::Path::new(&path),
+        &edition_id,
+    )
+    .map_err(|e| e.to_string())?;
     let n = import_jsonl(&conn, &edition_id, std::path::Path::new(&path))
         .map_err(|e| e.to_string())?;
     let workspace = state.workspace.lock().unwrap();
@@ -466,6 +472,22 @@ pub fn import_translation_annotations_jsonl(
         &workspace,
         &format!("translation_import:{edition_id}"),
         &prov.to_string(),
+    )
+    .map_err(|e| e.to_string())?;
+    let source_records = validation
+        .corpus_check
+        .as_ref()
+        .map(|c| c.source_annotation_records)
+        .unwrap_or(validation.annotated_word_count);
+    crate::db::workspace::set_setting(
+        &workspace,
+        &format!("translation_import_meta:{edition_id}"),
+        &serde_json::json!({
+            "source_annotation_records": source_records,
+            "reader_usable_words": n,
+            "imported_at": chrono::Utc::now().to_rfc3339(),
+        })
+        .to_string(),
     )
     .map_err(|e| e.to_string())?;
     Ok(n)
@@ -509,5 +531,7 @@ pub fn translation_annotations_status(
     state: State<'_, AppState>,
 ) -> Result<crate::models::TranslationAnnotationEditionStatus, String> {
     let conn = state.scripture.lock().unwrap();
-    edition_status(&conn, &edition_id).map_err(|e| e.to_string())
+    let workspace = state.workspace.lock().unwrap();
+    crate::db::translation_annotations::edition_status_with_import_meta(&conn, &workspace, &edition_id)
+        .map_err(|e| e.to_string())
 }

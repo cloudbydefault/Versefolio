@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { ReadingSettings } from "../../hooks/useReadingSettings";
+import {
+  segmentDisplayText,
+  wordsMatch,
+} from "../../lib/displayTextSegments";
 import { detectScriptDirection } from "../../lib/scriptDirection";
 import type { OlToken, TranslationWordAnnotation, VerseDetail } from "../../types";
 import { verseKey } from "../../types";
@@ -70,7 +74,12 @@ export function OlScriptureReader({
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       onScrollDone?.();
     }
-  }, [scrollToVerseKey, verses, onScrollDone]);
+  }, [scrollToVerseKey, onScrollDone]);
+
+  useEffect(() => {
+    if (scrollToVerseKey || !scrollRef.current) return;
+    scrollRef.current.scrollTop = 0;
+  }, [chapter, editionId, verses, scrollToVerseKey]);
 
   if (verses.length === 0) {
     return (
@@ -205,34 +214,48 @@ function StrongsVerseText({
   dir: "ltr" | "rtl";
   onAnnotatedWordClick: (ann: TranslationWordAnnotation) => void;
 }) {
-  if (annotations.length === 0) {
-    return (
-      <p className={`verse-line__text dir-${dir}`}>
-        {verse.display_text}
-        <span className="vf-muted"> (no word-level Strong annotations imported for this verse)</span>
-      </p>
-    );
-  }
+  const segments = useMemo(
+    () => segmentDisplayText(verse.display_text),
+    [verse.display_text],
+  );
+  const byWordIndex = useMemo(() => {
+    const map = new Map<number, TranslationWordAnnotation>();
+    for (const a of annotations) {
+      if (!a.surface.includes("\\")) {
+        map.set(a.word_index, a);
+      }
+    }
+    return map;
+  }, [annotations]);
+
   return (
     <p className={`verse-line__text verse-line__text--strongs dir-${dir}`}>
-      {annotations.map((a) => (
-        <button
-          key={a.annotation_key}
-          type="button"
-          className="strongs-word"
-          title={`Source markup: ${a.strong_ids}`}
-          onClick={() => onAnnotatedWordClick(a)}
-        >
-          {a.surface}
-          {showNumbers && a.strong_ids ? (
-            <span className="strongs-word__id">{a.strong_ids.split(/[,/]/)[0]}</span>
-          ) : null}
-        </button>
-      ))}
-      <span className="vf-muted strongs-partial-note">
-        {" "}
-        (partial coverage — unannotated words not shown separately)
-      </span>
+      {segments.map((seg, i) => {
+        if (seg.kind === "text") {
+          return <span key={`t-${i}`}>{seg.text}</span>;
+        }
+        const ann = byWordIndex.get(seg.wordIndex);
+        const verified = ann && wordsMatch(seg.text, ann.surface);
+        if (verified && ann) {
+          const ids = ann.strong_ids.split(/[,/]/).map((s) => s.trim()).filter(Boolean);
+          const primary = ids[0] ?? "";
+          return (
+            <button
+              key={`w-${seg.wordIndex}-${i}`}
+              type="button"
+              className="strongs-word"
+              title={ids.length > 1 ? ids.join(" · ") : primary || ann.strong_ids}
+              onClick={() => onAnnotatedWordClick(ann)}
+            >
+              {seg.text}
+              {showNumbers && primary ? (
+                <span className="strongs-word__id">{primary}</span>
+              ) : null}
+            </button>
+          );
+        }
+        return <span key={`w-${seg.wordIndex}-${i}`}>{seg.text}</span>;
+      })}
     </p>
   );
 }

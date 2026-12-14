@@ -34,7 +34,7 @@ export type InspectorTarget =
   | { type: "token"; token: OlToken }
   | { type: "none" };
 
-export function useVersefolioApp() {
+export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const [init, setInit] = useState<AppInitStatus | null>(null);
@@ -383,6 +383,7 @@ export function useVersefolioApp() {
   ) => {
     const first = ann.strong_ids.split(/[,/]/)[0]?.trim() ?? "";
     if (!first) return;
+    options?.onExpandInspector?.();
     setInspector({
       type: "token",
       token: {
@@ -546,6 +547,8 @@ export function useVersefolioApp() {
         verse,
       });
       setScrollToVerseKey(key);
+    } else {
+      setScrollToVerseKey(null);
     }
   };
 
