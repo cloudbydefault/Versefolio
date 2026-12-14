@@ -1,0 +1,14 @@
+# Tauri dev watcher exclusions (in addition to .gitignore)
+target/
+**/target/
+gen/
+resources/
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.sqlite-journal
+**/*.sqlite.pre-upgrade
+**/*.sqlite.staging
+**/*.sqlite.replacing
+**/*.sqlite.pre-repair
+*-repair.sqlite

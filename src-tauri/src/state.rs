@@ -1,6 +1,6 @@
 use crate::corpus::activate::{prepare_scripture_database, resolve_bundled_corpus_path};
 use crate::corpus::manifest::read_corpus_manifest;
-use crate::db::open_connection;
+use crate::db::{open_connection, open_readonly_connection};
 use crate::db::scripture::{corpus_label, fts5_available, is_demo_fixture, migrate_scripture};
 use crate::db::workspace::{get_setting, migrate_workspace, set_setting};
 use crate::diagnostics_cache::DiagnosticsCache;
@@ -36,7 +36,7 @@ impl AppState {
 
         let bundled_corpus_path = resolve_bundled_corpus_path(Some(app));
         let bundled_content_fingerprint = bundled_corpus_path.as_ref().and_then(|p| {
-            open_connection(p)
+            open_readonly_connection(p)
                 .ok()
                 .and_then(|c| read_corpus_manifest(&c).ok())
                 .map(|m| m.content_fingerprint)

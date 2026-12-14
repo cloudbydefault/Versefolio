@@ -6,9 +6,19 @@ pub mod translation_annotations_job;
 pub mod versification;
 pub mod workspace;
 
-use rusqlite::{backup::Backup, Connection};
+use rusqlite::{backup::Backup, Connection, OpenFlags};
 use std::path::Path;
 use std::time::Duration;
+
+/// Read-only open for bundled corpus paths — avoids creating WAL/SHM files inside the repo (Tauri dev watcher).
+pub fn open_readonly_connection(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA query_only = ON;")?;
+    Ok(conn)
+}
 
 pub fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
     if let Some(parent) = path.parent() {

@@ -3,7 +3,7 @@ use crate::db::translation_annotations::{
     copy_translation_annotations, prune_translation_annotations_against_corpus,
 };
 use crate::db::remove_sqlite_sidecars;
-use crate::db::{open_connection, sqlite_file_backup};
+use crate::db::{open_connection, open_readonly_connection, sqlite_file_backup};
 use crate::db::scripture::{
     is_demo_fixture, migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus,
 };
@@ -52,7 +52,7 @@ pub fn bundled_corpus_path(app: &App) -> Option<PathBuf> {
 }
 
 fn bundled_manifest(path: &Path) -> AppResult<CorpusManifest> {
-    let conn = open_connection(path)?;
+    let conn = open_readonly_connection(path)?;
     migrate_scripture(&conn)?;
     validate_full_corpus(&conn)?;
     read_corpus_manifest(&conn)

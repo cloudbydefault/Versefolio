@@ -1,6 +1,7 @@
 pub mod annotation_operation;
 mod commands;
 pub mod corpus;
+mod dev_lifecycle;
 pub mod diagnostics_cache;
 pub mod db;
 pub mod error;
@@ -13,17 +14,24 @@ mod state;
 use annotation_operation::AnnotationOperationHub;
 use state::AppState;
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            dev_lifecycle::log_lifecycle(app, "setup_begin");
             let state = AppState::initialize(app)?;
             app.manage(state);
             app.manage(Arc::new(AnnotationOperationHub::new()));
+            dev_lifecycle::log_lifecycle(app, "setup_ok");
             Ok(())
+        })
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                eprintln!("[versefolio] window close requested");
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_init_status,
@@ -70,6 +78,22 @@ pub fn run() {
             commands::annotation_ops::annotation_operation_status,
             commands::annotation_ops::annotation_operation_last_validation,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            match event {
+                RunEvent::Exit => {
+                    dev_lifecycle::log_lifecycle_msg(&app_handle, "exit");
+                    eprintln!("[versefolio] RunEvent::Exit");
+                }
+                RunEvent::ExitRequested { code, .. } => {
+                    dev_lifecycle::log_lifecycle_msg(
+                        &app_handle,
+                        &format!("exit_requested code={code:?}"),
+                    );
+                    eprintln!("[versefolio] RunEvent::ExitRequested code={code:?}");
+                }
+                _ => {}
+            }
+        });
 }
