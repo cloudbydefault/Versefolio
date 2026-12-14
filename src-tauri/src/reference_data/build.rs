@@ -7,6 +7,7 @@ use crate::reference_data::schema::{migrate_reference, read_reference_schema_ver
 use crate::reference_data::theographic::{
     import_theographic, rebuild_reference_fts, seed_historical_periods,
 };
+use crate::reference_data::reference_build::write_reference_fingerprint;
 use crate::reference_data::tipnr::import_tipnr;
 use std::path::{Path, PathBuf};
 
@@ -26,6 +27,7 @@ pub struct BuildReferenceReport {
     pub person_verse_refs: u64,
     pub tipnr_people: u64,
     pub tipnr_places: u64,
+    pub tipnr_rejected: u64,
     pub places_geo: u64,
 }
 
@@ -151,6 +153,7 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
 
     seed_historical_periods(&conn)?;
     rebuild_reference_fts(&conn)?;
+    write_reference_fingerprint(&conn)?;
 
     conn.execute(
         "INSERT OR REPLACE INTO import_stats (key, value) VALUES ('built_at', ?1)",
@@ -168,6 +171,7 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
         person_verse_refs: theo.person_verse_refs,
         tipnr_people: tipnr.people,
         tipnr_places: tipnr.places,
+        tipnr_rejected: tipnr.rejected_master_rows,
         places_geo,
     })
 }
@@ -196,6 +200,16 @@ pub fn verify_reference_db(path: &Path) -> AppResult<()> {
     )?;
     if tipnr < 500 {
         return Err(AppError::msg(format!("stepbible-tipnr people too low: {tipnr}")));
+    }
+    let bad: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM biblical_people WHERE display_name = '*' OR display_name LIKE '%(PERSON|PLACE%' OR display_name LIKE '%EXTRACT data%'",
+        [],
+        |r| r.get(0),
+    )?;
+    if bad > 0 {
+        return Err(AppError::msg(format!(
+            "TIPNR contamination check failed: {bad} invalid people rows"
+        )));
     }
     Ok(())
 }

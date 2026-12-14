@@ -5,6 +5,7 @@ import type { ReferenceSearchHit } from "../../types";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import { Button, Input } from "../ui";
+import { ExplorerEntityRow } from "./ExplorerEntityRow";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -86,25 +87,13 @@ export function ExplorerSearchView({
           {busy ? "Searching…" : "Search"}
         </Button>
       </form>
-      <ul className="knowledge-hits">
+      <ul className="explorer-entity-list">
         {hits.map((h) => (
           <li key={`${h.entity_kind}-${h.entity_id}`}>
-            <button type="button" className="knowledge-hit" onClick={() => openHit(h)}>
-              {hitMeta(h.entity_kind, h.title)}
-              {h.snippet && <p className="knowledge-hit__snippet">{h.snippet}</p>}
-            </button>
+            <ExplorerEntityRow hit={h} onOpen={() => openHit(h)} />
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function hitMeta(kind: string, title: string) {
-  return (
-    <div className="knowledge-hit__meta">
-      <span className="vf-badge vf-badge--match">{kind}</span>
-      <strong>{title}</strong>
     </div>
   );
 }

@@ -5,6 +5,110 @@ use crate::models::{
     ReferenceSearchHit,
 };
 use rusqlite::{params, Connection};
+use std::collections::HashSet;
+
+fn source_label(dataset: &str) -> String {
+    match dataset {
+        "theographic" => "Theographic".into(),
+        "stepbible-tipnr" => "STEPBible TIPNR".into(),
+        other => other.into(),
+    }
+}
+
+fn trim_description(desc: Option<String>) -> String {
+    desc.map(|s| {
+        let t = s.trim().trim_start_matches('#');
+        let plain = t.replace("<br>", " ").replace("<ref=", " ");
+        plain.split_whitespace().take(18).collect::<Vec<_>>().join(" ")
+    })
+    .unwrap_or_default()
+}
+
+fn norm_query(q: &str) -> String {
+    q.trim().to_lowercase()
+}
+
+fn enrich_person_hit(
+    conn: &Connection,
+    id: &str,
+    title: &str,
+    snippet: &str,
+    score: f64,
+    match_note: &str,
+) -> AppResult<ReferenceSearchHit> {
+    let (source_dataset, description): (String, Option<String>) = conn.query_row(
+        "SELECT source_dataset, description FROM biblical_people WHERE id = ?1",
+        params![id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let sub = trim_description(description);
+    Ok(ReferenceSearchHit {
+        entity_kind: "person".into(),
+        entity_id: id.to_string(),
+        title: title.to_string(),
+        snippet: snippet.to_string(),
+        score,
+        subtitle: sub,
+        source_label: source_label(&source_dataset),
+        match_note: match_note.to_string(),
+        has_map: false,
+    })
+}
+
+fn enrich_place_hit(
+    conn: &Connection,
+    id: &str,
+    title: &str,
+    snippet: &str,
+    score: f64,
+    match_note: &str,
+) -> AppResult<ReferenceSearchHit> {
+    let (source_dataset, description, lat): (String, Option<String>, Option<f64>) = conn.query_row(
+        "SELECT source_dataset, description, latitude FROM biblical_places WHERE id = ?1",
+        params![id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    Ok(ReferenceSearchHit {
+        entity_kind: "place".into(),
+        entity_id: id.to_string(),
+        title: title.to_string(),
+        snippet: snippet.to_string(),
+        score,
+        subtitle: trim_description(description),
+        source_label: source_label(&source_dataset),
+        match_note: match_note.to_string(),
+        has_map: lat.is_some(),
+    })
+}
+
+fn enrich_event_hit(
+    conn: &Connection,
+    id: &str,
+    title: &str,
+    snippet: &str,
+    score: f64,
+) -> AppResult<ReferenceSearchHit> {
+    let description: Option<String> = match conn.query_row(
+        "SELECT description FROM biblical_events WHERE id = ?1",
+        params![id],
+        |row| row.get(0),
+    ) {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => None,
+        Err(e) => return Err(e.into()),
+    };
+    Ok(ReferenceSearchHit {
+        entity_kind: "event".into(),
+        entity_id: id.to_string(),
+        title: title.to_string(),
+        snippet: snippet.to_string(),
+        score,
+        subtitle: trim_description(description),
+        source_label: "Theographic".into(),
+        match_note: String::new(),
+        has_map: false,
+    })
+}
 
 pub fn cross_references_from_verse(
     conn: &Connection,
@@ -125,32 +229,159 @@ pub fn reference_search(
     if q.is_empty() {
         return Ok(vec![]);
     }
-    let fts_q = q
-        .split_whitespace()
-        .map(|t| format!("{t}*"))
-        .collect::<Vec<_>>()
-        .join(" AND ");
-    let lim = limit.max(1).min(80) as i64;
-    let mut hits: Vec<ReferenceSearchHit> = conn
-        .prepare(
-            "SELECT entity_kind, entity_id, title, snippet(reference_search_fts, 2, '', '', '…', 20), bm25(reference_search_fts)
-             FROM reference_search_fts WHERE reference_search_fts MATCH ?1 ORDER BY bm25(reference_search_fts) LIMIT ?2",
-        )?
-        .query_map(params![fts_q, lim], |row| {
-            Ok(ReferenceSearchHit {
-                entity_kind: row.get(0)?,
-                entity_id: row.get(1)?,
-                title: row.get(2)?,
-                snippet: row.get(3)?,
-                score: row.get(4)?,
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    if let Some(kinds) = kinds {
-        if !kinds.is_empty() {
-            hits.retain(|h| kinds.iter().any(|k| k == &h.entity_kind));
+    let lim = limit.max(1).min(80) as usize;
+    let q_norm = norm_query(q);
+    let mut seen = HashSet::new();
+    let mut hits: Vec<ReferenceSearchHit> = Vec::new();
+
+    let want = |kind: &str| -> bool {
+        kinds.map(|k| k.is_empty() || k.iter().any(|x| x == kind)).unwrap_or(true)
+    };
+
+    if want("person") {
+        let mut stmt = conn.prepare(
+            "SELECT id, display_name FROM biblical_people
+             WHERE entity_kind IN ('person','ambiguous')
+               AND (LOWER(display_name) = ?1 OR name_sort = ?1)
+             ORDER BY display_name LIMIT 30",
+        )?;
+        for row in stmt.query_map(params![q_norm], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })? {
+            let (id, name) = row?;
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            hits.push(enrich_person_hit(
+                conn,
+                &id,
+                &name,
+                "",
+                -100.0,
+                "Exact name",
+            )?);
+        }
+        let mut astmt = conn.prepare(
+            "SELECT p.id, p.display_name, a.alias FROM person_aliases a
+             JOIN biblical_people p ON p.id = a.person_id
+             WHERE a.alias_norm = ?1 LIMIT 30",
+        )?;
+        for row in astmt.query_map(params![q_norm], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })? {
+            let (id, name, alias) = row?;
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            hits.push(enrich_person_hit(
+                conn,
+                &id,
+                &name,
+                &alias,
+                -50.0,
+                &format!("Matched alias “{alias}”"),
+            )?);
         }
     }
+
+    if want("place") {
+        let mut stmt = conn.prepare(
+            "SELECT id, display_name FROM biblical_places
+             WHERE LOWER(display_name) = ?1 OR name_sort = ?1
+             ORDER BY display_name LIMIT 30",
+        )?;
+        for row in stmt.query_map(params![q_norm], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })? {
+            let (id, name) = row?;
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            hits.push(enrich_place_hit(conn, &id, &name, "", -100.0, "Exact name")?);
+        }
+        let mut astmt = conn.prepare(
+            "SELECT pl.id, pl.display_name, a.alias FROM place_aliases a
+             JOIN biblical_places pl ON pl.id = a.place_id
+             WHERE a.alias_norm = ?1 LIMIT 30",
+        )?;
+        for row in astmt.query_map(params![q_norm], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })? {
+            let (id, name, alias) = row?;
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            hits.push(enrich_place_hit(
+                conn,
+                &id,
+                &name,
+                &alias,
+                -50.0,
+                &format!("Matched alias “{alias}”"),
+            )?);
+        }
+    }
+
+    let fts_q = q
+        .split_whitespace()
+        .map(|t| format!("\"{t}\"*"))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    let fts_rows: Vec<(String, String, String, String, f64)> = conn
+        .prepare(
+            "SELECT entity_kind, entity_id, title, snippet(reference_search_fts, 2, '', '', '…', 24), bm25(reference_search_fts)
+             FROM reference_search_fts WHERE reference_search_fts MATCH ?1 ORDER BY bm25(reference_search_fts) LIMIT ?2",
+        )?
+        .query_map(params![fts_q, lim as i64], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for (kind, id, title, snippet, score) in fts_rows {
+        if !want(&kind) {
+            continue;
+        }
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let note = if snippet.to_lowercase().contains(&q_norm) {
+            "Full-text match"
+        } else {
+            "Related text match"
+        };
+        let mut hit = match kind.as_str() {
+            "person" | "people_group" => enrich_person_hit(conn, &id, &title, &snippet, score, note)?,
+            "place" => enrich_place_hit(conn, &id, &title, &snippet, score, note)?,
+            "event" => enrich_event_hit(conn, &id, &title, &snippet, score)?,
+            _ => continue,
+        };
+        if kind == "people_group" {
+            hit.entity_kind = "people_group".into();
+        }
+        hits.push(hit);
+    }
+
+    hits.sort_by(|a, b| {
+        a.score
+            .partial_cmp(&b.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    hits.truncate(lim);
     Ok(hits)
 }
 
@@ -313,38 +544,125 @@ pub fn browse_entities(
         return reference_search(conn, q.unwrap(), Some(&[entity_kind.to_string()]), limit);
     }
     let lim = limit.max(1).min(120) as i64;
-    let (sql, kind) = match entity_kind {
-        "person" => (
-            "SELECT 'person', id, display_name, '', 0.0 FROM biblical_people
-             WHERE entity_kind IN ('person','ambiguous') ORDER BY name_sort LIMIT ?1",
-            "person",
-        ),
-        "people_group" => (
-            "SELECT 'people_group', id, display_name, '', 0.0 FROM biblical_people
-             WHERE entity_kind='people_group' ORDER BY name_sort LIMIT ?1",
-            "people_group",
-        ),
-        "place" => (
-            "SELECT 'place', id, display_name, '', 0.0 FROM biblical_places ORDER BY name_sort LIMIT ?1",
-            "place",
-        ),
-        "event" => (
-            "SELECT 'event', id, title, '', 0.0 FROM biblical_events ORDER BY title_sort LIMIT ?1",
-            "event",
-        ),
-        _ => return Ok(vec![]),
-    };
-    let mut stmt = conn.prepare(sql)?;
-    let rows = stmt.query_map(params![lim], |row| {
-        Ok(ReferenceSearchHit {
-            entity_kind: kind.to_string(),
-            entity_id: row.get(1)?,
-            title: row.get(2)?,
-            snippet: row.get(3)?,
-            score: row.get(4)?,
-        })
-    })?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    match entity_kind {
+        "person" => {
+            let mut stmt = conn.prepare(
+                "SELECT id, display_name, source_dataset, description FROM biblical_people
+                 WHERE entity_kind IN ('person','ambiguous')
+                 ORDER BY name_sort LIMIT ?1",
+            )?;
+            let mut out = Vec::new();
+            for row in stmt.query_map(params![lim], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })? {
+                let (id, title, ds, desc) = row?;
+                out.push(ReferenceSearchHit {
+                    entity_kind: "person".into(),
+                    entity_id: id,
+                    title,
+                    snippet: String::new(),
+                    score: 0.0,
+                    subtitle: trim_description(desc),
+                    source_label: source_label(&ds),
+                    match_note: String::new(),
+                    has_map: false,
+                });
+            }
+            Ok(out)
+        }
+        "people_group" => {
+            let mut stmt = conn.prepare(
+                "SELECT id, display_name, source_dataset, description FROM biblical_people
+                 WHERE entity_kind='people_group' ORDER BY name_sort LIMIT ?1",
+            )?;
+            let mut out = Vec::new();
+            for row in stmt.query_map(params![lim], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })? {
+                let (id, title, ds, desc) = row?;
+                out.push(ReferenceSearchHit {
+                    entity_kind: "people_group".into(),
+                    entity_id: id,
+                    title,
+                    snippet: String::new(),
+                    score: 0.0,
+                    subtitle: trim_description(desc),
+                    source_label: source_label(&ds),
+                    match_note: String::new(),
+                    has_map: false,
+                });
+            }
+            Ok(out)
+        }
+        "place" => {
+            let mut stmt = conn.prepare(
+                "SELECT id, display_name, source_dataset, description, latitude FROM biblical_places
+                 ORDER BY name_sort LIMIT ?1",
+            )?;
+            let mut out = Vec::new();
+            for row in stmt.query_map(params![lim], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<f64>>(4)?,
+                ))
+            })? {
+                let (id, title, ds, desc, lat) = row?;
+                out.push(ReferenceSearchHit {
+                    entity_kind: "place".into(),
+                    entity_id: id,
+                    title,
+                    snippet: String::new(),
+                    score: 0.0,
+                    subtitle: trim_description(desc),
+                    source_label: source_label(&ds),
+                    match_note: String::new(),
+                    has_map: lat.is_some(),
+                });
+            }
+            Ok(out)
+        }
+        "event" => {
+            let mut stmt = conn.prepare(
+                "SELECT id, title, description FROM biblical_events ORDER BY title_sort LIMIT ?1",
+            )?;
+            let mut out = Vec::new();
+            for row in stmt.query_map(params![lim], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })? {
+                let (id, title, desc) = row?;
+                out.push(ReferenceSearchHit {
+                    entity_kind: "event".into(),
+                    entity_id: id,
+                    title,
+                    snippet: String::new(),
+                    score: 0.0,
+                    subtitle: trim_description(desc),
+                    source_label: "Theographic".into(),
+                    match_note: String::new(),
+                    has_map: false,
+                });
+            }
+            Ok(out)
+        }
+        _ => Ok(vec![]),
+    }
 }
 
 pub fn timeline_periods(conn: &Connection) -> AppResult<Vec<ReferenceHistoricalPeriod>> {

@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use crate::reference_data::tipnr_validate::{looks_like_tipnr_master_record, normalize_tipnr_display_name};
 use crate::reference_data::openbible::parse_openbible_ref;
 use rusqlite::{params, Connection};
 use std::fs::File;
@@ -42,6 +43,7 @@ pub struct TipnrImportStats {
     pub person_refs: u64,
     pub place_refs: u64,
     pub aliases: u64,
+    pub rejected_master_rows: u64,
 }
 
 struct EntityDraft {
@@ -123,24 +125,28 @@ impl EntityDraft {
 
 fn parse_master_key(first: &str) -> Option<(String, String, Option<String>)> {
     let first = first.trim();
-    if !first.contains('@') || !first.contains('=') {
+    if !looks_like_tipnr_master_record(first) {
         return None;
     }
     let at = first.find('@')?;
-    let display = first[..at].trim();
-    if display.is_empty() {
-        return None;
-    }
-    let after_eq = first.rsplit('=').next()?;
+    let display_raw = first[..at].trim();
+    let eq_idx = first[at..]
+        .find('=')
+        .map(|i| at + i)
+        .or_else(|| first[at..].find('═').map(|i| at + i))?;
     let u_strong = {
-        let s = after_eq.trim();
+        let s = first[eq_idx + 1..].trim();
         if s.is_empty() {
             None
         } else {
             Some(s.to_string())
         }
     };
-    Some((display.to_string(), first.to_string(), u_strong))
+    let display = normalize_tipnr_display_name(display_raw);
+    if display.is_empty() {
+        return None;
+    }
+    Some((display, first.to_string(), u_strong))
 }
 
 fn parse_original_and_strong(col: &str) -> (Option<String>, Option<String>) {
@@ -245,6 +251,7 @@ pub fn import_tipnr(conn: &Connection, path: &Path) -> AppResult<TipnrImportStat
         person_refs: 0,
         place_refs: 0,
         aliases: 0,
+        rejected_master_rows: 0,
     };
     let mut section = TipnrSection::None;
     let mut draft: Option<EntityDraft> = None;
@@ -272,7 +279,7 @@ pub fn import_tipnr(conn: &Connection, path: &Path) -> AppResult<TipnrImportStat
         if section == TipnrSection::None || section == TipnrSection::Other {
             continue;
         }
-        if trimmed.starts_with('@') || trimmed.starts_with('‖') {
+        if trimmed.starts_with('‖') {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
@@ -280,6 +287,10 @@ pub fn import_tipnr(conn: &Connection, path: &Path) -> AppResult<TipnrImportStat
             continue;
         }
         let col0 = cols[0].trim();
+        if col0.starts_with('@') && !looks_like_tipnr_master_record(col0) {
+            stats.rejected_master_rows += 1;
+            continue;
+        }
         let col0_normalized = col0
             .strip_prefix('–')
             .or_else(|| col0.strip_prefix('-'))
@@ -337,6 +348,11 @@ pub fn import_tipnr(conn: &Connection, path: &Path) -> AppResult<TipnrImportStat
             continue;
         }
 
+        if col0.contains('@') && (col0.contains('=') || col0.contains('═')) && parse_master_key(col0).is_none() {
+            if !col0.starts_with('–') && !col0.starts_with('-') {
+                stats.rejected_master_rows += 1;
+            }
+        }
         if let Some((display, tipnr_key, u_strong)) = parse_master_key(col0) {
             if let Some(d) = draft.take() {
                 flush(d, &tx, &mut stats)?;

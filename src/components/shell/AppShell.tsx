@@ -59,8 +59,7 @@ export function AppShell() {
     <div className="app-shell">
       {app.init?.demo_workspace && (
         <div className="vf-demo-banner" role="status">
-          DEMO WORKSPACE — isolated app data at{" "}
-          <code className="vf-demo-banner__path">{app.init.workspace_path}</code>
+          DEMO WORKSPACE — Isolated sample data
         </div>
       )}
       {app.error && (

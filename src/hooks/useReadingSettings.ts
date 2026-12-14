@@ -16,7 +16,7 @@ export const DEFAULT: ReadingSettings = {
   fontSize: 18,
   lineHeight: 1.7,
   verseSpacing: 0.5,
-  maxWidth: 72,
+  maxWidth: 78,
   readingMode: "translation",
   olFontSize: 20,
   showStrongNumbers: true,

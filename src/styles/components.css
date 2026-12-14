@@ -152,6 +152,25 @@
   font-weight: 600;
 }
 
+button.vf-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-accent, var(--color-text));
+  cursor: pointer;
+  text-align: left;
+}
+
+button.vf-link:hover {
+  text-decoration: underline;
+}
+
+.space-workspace__crumb button.vf-link,
+.note-editor__crumb {
+  background: transparent;
+}
+
 .vf-chip {
   display: inline-flex;
   align-items: center;

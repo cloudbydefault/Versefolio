@@ -87,48 +87,60 @@ export function KnowledgeWorkspace({
           void runSearch();
         }}
       >
-        <Input
-          type="search"
-          placeholder="Search notes, tags, captures, highlights…"
-          aria-label="Knowledge search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <Select
-          aria-label="Item type filter"
-          value={docType}
-          onChange={(e) => setDocType(e.target.value)}
-        >
-          {DOC_TYPES.map((t) => (
-            <option key={t.id || "all"} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Space filter"
-          value={spaceId}
-          onChange={(e) => setSpaceId(e.target.value)}
-        >
-          <option value="">All spaces</option>
-          {app.spaces.map((s: SpaceSummary) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Sort order"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as "relevance" | "modified")}
-        >
-          <option value="relevance">Relevance</option>
-          <option value="modified">Recently updated</option>
-        </Select>
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Searching…" : "Search"}
-        </Button>
+        <div className="knowledge-workspace__query-row">
+          <Input
+            type="search"
+            className="knowledge-workspace__query"
+            placeholder="Search notes, tags, captures, highlights…"
+            aria-label="Knowledge search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Button variant="primary" type="submit" disabled={busy}>
+            {busy ? "Searching…" : "Search"}
+          </Button>
+        </div>
+        <div className="knowledge-workspace__filters">
+          <Select
+            aria-label="Item type filter"
+            value={docType}
+            onChange={(e) => setDocType(e.target.value)}
+          >
+            {DOC_TYPES.map((t) => (
+              <option key={t.id || "all"} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Space filter"
+            value={spaceId}
+            onChange={(e) => setSpaceId(e.target.value)}
+          >
+            <option value="">All spaces</option>
+            {app.spaces.map((s: SpaceSummary) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Sort order"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as "relevance" | "modified")}
+          >
+            <option value="relevance">Relevance</option>
+            <option value="modified">Recently updated</option>
+          </Select>
+        </div>
       </form>
+
+      {!query.trim() && hits.length === 0 && (
+        <div className="vf-empty">
+          <p className="vf-empty__title">Search your knowledge</p>
+          <p>Find notes, passage captures, lexical entries, highlights, and reference profiles in your Spaces.</p>
+        </div>
+      )}
 
       {hits.length === 0 && query.trim() ? (
         <div className="vf-empty">

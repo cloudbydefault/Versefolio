@@ -94,6 +94,10 @@ export interface ReferenceSearchHit {
   title: string;
   snippet: string;
   score: number;
+  subtitle?: string;
+  source_label?: string;
+  match_note?: string;
+  has_map?: boolean;
 }
 
 export interface ReferenceScriptureRef {

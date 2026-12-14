@@ -9,6 +9,9 @@ const WIDTH = 920;
 const HEIGHT = 460;
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 12;
+/** Eastern Mediterranean, Egypt, and Mesopotamia — useful biblical geography default. */
+const BIBLICAL_VIEW_LON = { min: 24, max: 55 };
+const BIBLICAL_VIEW_LAT = { min: 24, max: 42 };
 
 type MapLayers = {
   land: FeatureCollection<Geometry>;
@@ -79,9 +82,30 @@ export function ExplorerMapView({
   }, [points, search]);
 
   const selected = useMemo(
-    () => points.find((p) => p.id === selectedId) ?? filtered[0],
-    [points, selectedId, filtered],
+    () => (selectedId ? points.find((p) => p.id === selectedId) ?? null : null),
+    [points, selectedId],
   );
+
+  const fitBiblicalViewport = useCallback(() => {
+    const cx = (BIBLICAL_VIEW_LON.min + BIBLICAL_VIEW_LON.max) / 2;
+    const cy = (BIBLICAL_VIEW_LAT.min + BIBLICAL_VIEW_LAT.max) / 2;
+    const w = BIBLICAL_VIEW_LON.max - BIBLICAL_VIEW_LON.min;
+    const h = BIBLICAL_VIEW_LAT.max - BIBLICAL_VIEW_LAT.min;
+    const pad = 16;
+    const sx = (WIDTH - pad * 2) / (w / 360) / WIDTH;
+    const sy = (HEIGHT - pad * 2) / (h / 180) / HEIGHT;
+    const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy) * 1.85));
+    const center = projectPoint(cx, cy, WIDTH, HEIGHT);
+    setScale(nextScale);
+    setTx(WIDTH / 2 - center.x * nextScale);
+    setTy(HEIGHT / 2 - center.y * nextScale);
+  }, []);
+
+  useEffect(() => {
+    if (!busy && points.length > 0 && !focusPlaceId) {
+      fitBiblicalViewport();
+    }
+  }, [busy, points.length, focusPlaceId, fitBiblicalViewport]);
 
   const fitToPlaces = useCallback(
     (ids: ReferencePlaceMapPoint[]) => {
@@ -115,9 +139,7 @@ export function ExplorerMapView({
   }, [focusPlaceId, busy, points, fitToPlaces]);
 
   const resetView = () => {
-    setScale(1);
-    setTx(0);
-    setTy(0);
+    fitBiblicalViewport();
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -229,7 +251,7 @@ export function ExplorerMapView({
                       }
                     }}
                   />
-                  {(isFocus || scale > 1.5) && (
+                  {isFocus && (
                     <text x={x + 8} y={y - 6} className="explorer-map__marker-label">
                       {p.display_name}
                     </text>
@@ -238,7 +260,7 @@ export function ExplorerMapView({
               );
             })}
           </g>
-          {selected && (
+          {selected && selectedId && (
             <text x={12} y={HEIGHT - 16} className="explorer-map__label">
               {selected.display_name}
             </text>

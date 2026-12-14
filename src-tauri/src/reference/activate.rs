@@ -4,6 +4,7 @@ use crate::bundled_resources::{
 use crate::db::open_connection;
 use crate::db::remove_sqlite_sidecars;
 use crate::error::{AppError, AppResult};
+use crate::reference_data::reference_build::read_reference_fingerprint;
 use crate::reference_data::schema::migrate_reference;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,10 +38,21 @@ pub fn prepare_reference_database(
 ) -> AppResult<()> {
     let bundled = resolve_bundled_reference_path(app)
         .ok_or_else(|| AppError::msg("Bundled reference.sqlite not found; run npm run build:reference"))?;
+    let bundled_fp = open_connection(&bundled)
+        .ok()
+        .and_then(|c| read_reference_fingerprint(&c));
     if installed_path.is_file() {
-        if let (Ok(b), Ok(i)) = (fs::metadata(&bundled), fs::metadata(installed_path)) {
-            if b.len() == i.len() && b.modified().ok() == i.modified().ok() {
+        if let Ok(inst_conn) = open_connection(installed_path) {
+            let installed_fp = read_reference_fingerprint(&inst_conn);
+            if bundled_fp.is_some() && bundled_fp == installed_fp {
                 return Ok(());
+            }
+        }
+        if bundled_fp.is_none() {
+            if let (Ok(b), Ok(i)) = (fs::metadata(&bundled), fs::metadata(installed_path)) {
+                if b.len() == i.len() && b.modified().ok() == i.modified().ok() {
+                    return Ok(());
+                }
             }
         }
     }

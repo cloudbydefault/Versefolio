@@ -670,7 +670,8 @@
 }
 
 .reader-column {
-  width: 100%;
+  width: min(100%, 78ch);
+  margin-inline: auto;
 }
 
 .reader-heading {
@@ -1547,7 +1548,38 @@
   padding: var(--space-4);
 }
 
-.knowledge-workspace__search,
+.knowledge-workspace__search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.knowledge-workspace__query-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.knowledge-workspace__query {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.knowledge-workspace__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.knowledge-workspace__filters .vf-select {
+  width: auto;
+  min-width: 8rem;
+  max-width: 12rem;
+  flex: 1 1 8rem;
+}
+
 .highlights-workspace__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1715,6 +1747,70 @@
 .explorer-browse,
 .explorer-search {
   padding: var(--space-4);
+}
+
+.explorer-browse__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-canvas);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.explorer-entity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.explorer-entity-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.explorer-entity-row:hover {
+  border-color: var(--color-border);
+  background: var(--color-sidebar);
+}
+
+.explorer-entity-row__icon {
+  color: var(--color-text-secondary);
+}
+
+.explorer-entity-row__title {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.explorer-entity-row__sub,
+.explorer-entity-row__snippet {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+.explorer-entity-row__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--color-text-tertiary);
 }
 
 .explorer-subnav {

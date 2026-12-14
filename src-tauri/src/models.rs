@@ -416,6 +416,14 @@ pub struct ReferenceSearchHit {
     pub title: String,
     pub snippet: String,
     pub score: f64,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub source_label: String,
+    #[serde(default)]
+    pub match_note: String,
+    #[serde(default)]
+    pub has_map: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

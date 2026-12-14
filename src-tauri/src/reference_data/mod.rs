@@ -5,4 +5,6 @@ pub mod openbible;
 pub mod queries;
 pub mod schema;
 pub mod theographic;
+pub mod reference_build;
 pub mod tipnr;
+pub mod tipnr_validate;

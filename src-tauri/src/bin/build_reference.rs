@@ -24,7 +24,7 @@ fn main() {
         .expect("reference build failed");
     verify_reference_db(&out).expect("post-build verification failed");
     println!(
-        "Built {} schema={} xrefs={} unresolved={} theo_people={} theo_groups={} theo_events={} tipnr_people={} tipnr_places={} geo_places={} person_verse_refs={}",
+        "Built {} schema={} xrefs={} unresolved={} theo_people={} theo_groups={} theo_events={} tipnr_people={} tipnr_places={} tipnr_rejected={} geo_places={} person_verse_refs={}",
         out.display(),
         report.schema_version,
         report.xref_imported,
@@ -34,6 +34,7 @@ fn main() {
         report.theographic_events,
         report.tipnr_people,
         report.tipnr_places,
+        report.tipnr_rejected,
         report.places_geo,
         report.person_verse_refs
     );

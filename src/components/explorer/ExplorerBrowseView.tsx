@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import type { ReferenceSearchHit } from "../../types";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import { Button, Input } from "../ui";
+import { ExplorerEntityRow } from "./ExplorerEntityRow";
 
 export function ExplorerPeopleView({ tabs }: { tabs: ResearchTabsApi }) {
   return (
@@ -69,12 +70,10 @@ function ExplorerBrowseView({
         />
       </header>
       {busy && <p className="vf-muted">Loading…</p>}
-      <ul className="knowledge-hits">
+      <ul className="explorer-entity-list">
         {hits.map((h) => (
           <li key={h.entity_id}>
-            <button type="button" className="knowledge-hit" onClick={() => onOpen(h.entity_id, h.title)}>
-              <strong>{h.title}</strong>
-            </button>
+            <ExplorerEntityRow hit={h} onOpen={() => onOpen(h.entity_id, h.title)} />
           </li>
         ))}
       </ul>
