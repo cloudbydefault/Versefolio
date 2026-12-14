@@ -1,6 +1,6 @@
 # Git history privacy audit (pre-publication)
 
-Audit date: 2026-12-14. Branch: `feature/full-corpus-search` @ `7435013`. **No history rewrite was performed** — findings only.
+Audit date: 2026-12-14 (updated). Branch: `feature/full-corpus-search`. **Original `~/Developer/Versefolio`:** no history rewrite. **Publication `~/Developer/Versefolio-Public`:** filter-repo applied 2026-12-14 (see `docs/PUBLICATION_TECHNICAL_DELIVERY.md`).
 
 ## Method
 
@@ -31,11 +31,20 @@ Audit date: 2026-12-14. Branch: `feature/full-corpus-search` @ `7435013`. **No h
 
 Tracked files are appropriate for publication (code, docs, GeoJSON map assets, lockfiles, icons). Large databases and downloaded sources remain **gitignored**.
 
-## Recommended actions (require explicit approval)
+## Publication copy (completed)
 
-1. **History rewrite** (e.g. `git filter-repo`) to purge blob `5b3596d0…` (`scripture.sqlite.pre-repair`) and journal blobs from all commits. Coordinate with any remotes **before** force-push.
-2. After rewrite: `git reflog expire` / `gc` per filter-repo guidance; re-audit blob sizes.
-3. Add CI check: reject commits adding `*.sqlite`, `*.sqlite-journal`, `*.pre-repair`, `data/generated/`.
+`git filter-repo` in `~/Developer/Versefolio-Public` removed:
+
+- `src-tauri/resources/scripture.sqlite.pre-repair`
+- `src-tauri/resources/scripture.sqlite-journal`
+- `src-tauri/resources/scripture-repair.sqlite-journal`
+
+Post-filter: no blobs > 100 MiB; `.git` ~1.0M vs ~55M on original.
+
+## Recommended follow-ups
+
+1. Publish from **Versefolio-Public** only; keep original dev repo private/local if history size matters.
+2. Add CI check: reject commits adding `*.sqlite`, `*.sqlite-journal`, `*.pre-repair`, `data/generated/`.
 
 ## `.gitignore` / `.taurignore`
 
