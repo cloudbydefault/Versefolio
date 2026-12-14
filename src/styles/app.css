@@ -1564,6 +1564,12 @@
 .knowledge-workspace__query {
   flex: 1 1 240px;
   min-width: 0;
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+.knowledge-workspace__query::-webkit-search-cancel-button {
+  filter: var(--vf-search-cancel-filter, none);
 }
 
 .knowledge-workspace__filters {
@@ -1848,8 +1854,33 @@
 }
 
 .explorer-profile__desc {
-  line-height: 1.55;
+  line-height: 1.6;
   max-width: 62ch;
+  margin: 0 0 var(--space-4);
+}
+
+.explorer-profile__desc p {
+  margin: 0 0 var(--space-3);
+}
+
+.explorer-profile__desc p:last-child {
+  margin-bottom: 0;
+}
+
+.explorer-profile__dates {
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.explorer-profile__chrono,
+.explorer-profile__source {
+  margin: var(--space-1) 0 0;
+  line-height: 1.4;
+}
+
+.explorer-profile__aliases {
+  margin-top: var(--space-3);
 }
 
 .explorer-profile__section {

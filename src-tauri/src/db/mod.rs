@@ -13,6 +13,7 @@ pub mod workspace_notes;
 pub mod workspace_search;
 pub mod workspace_highlights;
 pub mod workspace_knowledge;
+pub mod workspace_ref_label;
 pub mod workspace_links;
 pub mod workspace_export;
 

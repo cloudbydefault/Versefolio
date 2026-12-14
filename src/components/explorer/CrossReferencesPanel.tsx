@@ -60,7 +60,11 @@ export function CrossReferencesPanel({
   }, [incoming, outgoing, sort]);
 
   return (
-    <section className="inspector-ref-section" aria-label="Cross-references">
+    <section
+      id="inspector-cross-references"
+      className="inspector-ref-section"
+      aria-label="Cross-references"
+    >
       <div className="inspector-ref-section__head">
         <h4>Cross-references</h4>
         <div className="explorer-subnav explorer-subnav--compact">

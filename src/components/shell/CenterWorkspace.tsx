@@ -189,6 +189,9 @@ export function CenterWorkspace({
               onDragStart={app.startDragSelection}
               onHighlight={(color) => void app.highlightSelection(color)}
               onRemoveHighlight={() => void app.removeHighlightFromSelection()}
+              onCrossReferences={
+                app.selectedRefs.length === 1 ? () => app.openCrossReferences() : undefined
+              }
             />
           </>
         )}
@@ -529,6 +532,9 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
         onDragStart={app.startDragSelection}
         onHighlight={(color) => void app.highlightSelection(color)}
         onRemoveHighlight={() => void app.removeHighlightFromSelection()}
+        onCrossReferences={
+          app.selectedRefs.length === 1 ? () => app.openCrossReferences() : undefined
+        }
       />
     </>
   );

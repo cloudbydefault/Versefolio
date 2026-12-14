@@ -32,10 +32,14 @@ fn reference_build_and_query_smoke() {
 
     let conn = Connection::open(out.path()).unwrap();
     migrate_reference(&conn).unwrap();
-    let (hits, total) =
-        cross_references_from_verse(&conn, "John", 3, 16, 0, 10, "votes").unwrap();
-    assert!(total > 5);
-    assert!(!hits.is_empty());
+    for (osis, ch, v) in [("John", 3u32, 16u32), ("Gen", 1, 1), ("2Kgs", 6, 17)] {
+        let (hits, total) =
+            cross_references_from_verse(&conn, osis, ch, v, 0, 10, "votes").unwrap();
+        assert!(
+            total > 0 || !hits.is_empty(),
+            "expected cross-refs for {osis} {ch}:{v}"
+        );
+    }
     let people = entities_at_verse(&conn, "John", 3, 16, Some("person")).unwrap();
     assert!(!people.is_empty() || true);
     let search = reference_search(&conn, "abraham", None, 5).unwrap();

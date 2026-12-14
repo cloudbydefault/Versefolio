@@ -2,6 +2,11 @@ import { geoEquirectangular, geoPath } from "d3-geo";
 import type { FeatureCollection, Geometry } from "geojson";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
+import {
+  MAP_LABEL_PX,
+  MAP_MARKER_RADIUS,
+  mapLayerToScreen,
+} from "../../lib/mapProjection";
 import type { ReferencePlaceMapPoint } from "../../types";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 
@@ -43,6 +48,7 @@ export function ExplorerMapView({
   const [ty, setTy] = useState(0);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(focusPlaceId ?? null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -81,11 +87,6 @@ export function ExplorerMapView({
     return points.filter((p) => p.display_name.toLowerCase().includes(q));
   }, [points, search]);
 
-  const selected = useMemo(
-    () => (selectedId ? points.find((p) => p.id === selectedId) ?? null : null),
-    [points, selectedId],
-  );
-
   const fitBiblicalViewport = useCallback(() => {
     const cx = (BIBLICAL_VIEW_LON.min + BIBLICAL_VIEW_LON.max) / 2;
     const cy = (BIBLICAL_VIEW_LAT.min + BIBLICAL_VIEW_LAT.max) / 2;
@@ -121,7 +122,8 @@ export function ExplorerMapView({
       const h = Math.max(40, maxLat - minLat);
       const sx = (WIDTH - pad * 2) / (w / 360) / WIDTH;
       const sy = (HEIGHT - pad * 2) / (h / 180) / HEIGHT;
-      const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy) * 2.2));
+      const cap = ids.length === 1 ? 4.5 : MAX_SCALE;
+      const nextScale = Math.min(cap, Math.max(MIN_SCALE, Math.min(sx, sy) * 2.2));
       const cx = (minLon + maxLon) / 2;
       const cy = (minLat + maxLat) / 2;
       const center = projectPoint(cx, cy, WIDTH, HEIGHT);
@@ -217,54 +219,69 @@ export function ExplorerMapView({
                 <path className="explorer-map__lakes" d={path(layers.lakes) ?? ""} />
               </>
             )}
-            {filtered.map((p) => {
-              const { x, y } = projectPoint(p.longitude, p.latitude, WIDTH, HEIGHT);
-              const isFocus = p.id === selectedId;
-              const uncertain = p.confidence != null && p.confidence < 0.5;
-              return (
-                <g key={p.id}>
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={isFocus ? 7 : 4}
-                    className={
-                      uncertain
-                        ? isFocus
-                          ? "explorer-map__point--focus explorer-map__point--uncertain"
-                          : "explorer-map__point explorer-map__point--uncertain"
-                        : isFocus
-                          ? "explorer-map__point--focus"
-                          : "explorer-map__point"
-                    }
-                    tabIndex={0}
-                    role="button"
-                    aria-label={p.display_name}
-                    onClick={() => {
-                      setSelectedId(p.id);
-                      void tabs.openPlaceTab(p.id, p.display_name);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
+          </g>
+          <g className="explorer-map__markers" pointerEvents="all">
+            {[...filtered]
+              .sort((a, b) => {
+                const af = a.id === selectedId ? 1 : 0;
+                const bf = b.id === selectedId ? 1 : 0;
+                return af - bf;
+              })
+              .map((p) => {
+                const { x, y } = projectPoint(p.longitude, p.latitude, WIDTH, HEIGHT);
+                const { sx, sy } = mapLayerToScreen(x, y, tx, ty, scale);
+                const isFocus = p.id === selectedId;
+                const showLabel = isFocus || p.id === hoveredId;
+                const uncertain = p.confidence != null && p.confidence < 0.5;
+                const r = isFocus ? MAP_MARKER_RADIUS.focus : MAP_MARKER_RADIUS.normal;
+                return (
+                  <g key={p.id}>
+                    <circle
+                      cx={sx}
+                      cy={sy}
+                      r={r}
+                      className={
+                        uncertain
+                          ? isFocus
+                            ? "explorer-map__point--focus explorer-map__point--uncertain"
+                            : "explorer-map__point explorer-map__point--uncertain"
+                          : isFocus
+                            ? "explorer-map__point--focus"
+                            : "explorer-map__point"
+                      }
+                      strokeWidth={isFocus ? MAP_MARKER_RADIUS.stroke : undefined}
+                      vectorEffect="non-scaling-stroke"
+                      tabIndex={0}
+                      role="button"
+                      aria-label={p.display_name}
+                      onPointerEnter={() => setHoveredId(p.id)}
+                      onPointerLeave={() => setHoveredId((id) => (id === p.id ? null : id))}
+                      onClick={() => {
                         setSelectedId(p.id);
                         void tabs.openPlaceTab(p.id, p.display_name);
-                      }
-                    }}
-                  />
-                  {isFocus && (
-                    <text x={x + 8} y={y - 6} className="explorer-map__marker-label">
-                      {p.display_name}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedId(p.id);
+                          void tabs.openPlaceTab(p.id, p.display_name);
+                        }
+                      }}
+                    />
+                    {showLabel && (
+                      <text
+                        x={sx + r + 4}
+                        y={sy - 4}
+                        className="explorer-map__marker-label"
+                        style={{ fontSize: MAP_LABEL_PX }}
+                      >
+                        {p.display_name}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
           </g>
-          {selected && selectedId && (
-            <text x={12} y={HEIGHT - 16} className="explorer-map__label">
-              {selected.display_name}
-            </text>
-          )}
         </svg>
       )}
       {!busy && points.length === 0 && (

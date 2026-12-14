@@ -1,3 +1,4 @@
+import { plainTextFromSourceMarkdown } from "./SourceDescription";
 import type { ReferenceSearchHit } from "../../types";
 import { ChevronRight, MapPin, User, Users } from "lucide-react";
 
@@ -28,7 +29,11 @@ export function ExplorerEntityRow({
             {hit.match_note}
           </span>
         )}
-        {hit.snippet && <span className="explorer-entity-row__snippet">{hit.snippet}</span>}
+        {hit.snippet && (
+          <span className="explorer-entity-row__snippet">
+            {plainTextFromSourceMarkdown(hit.snippet)}
+          </span>
+        )}
       </span>
       <span className="explorer-entity-row__meta">
         {hit.source_label && <span className="vf-badge vf-badge--match">{hit.source_label}</span>}

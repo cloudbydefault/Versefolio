@@ -23,6 +23,7 @@
 
 [data-theme="dark"] {
   --color-canvas: #14181e;
+  --vf-search-cancel-filter: invert(0.85);
   --color-sidebar: #191e26;
   --color-surface: #252b34;
   --color-surface-hover: #2a313c;

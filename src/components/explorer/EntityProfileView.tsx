@@ -7,6 +7,12 @@ import type {
 } from "../../types";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
+import {
+  THEOGRAPHIC_CHRONOLOGY_LABEL,
+  formatTheographicYear,
+  formatTheographicYearRange,
+} from "../../lib/theographicYears";
+import { SourceDescription } from "./SourceDescription";
 import { Button } from "../ui";
 
 type App = ReturnType<typeof useVersefolioApp>;
@@ -25,17 +31,17 @@ export function PersonProfileView({
     void api.referencePersonDetail(entityId).then(setDetail);
   }, [entityId]);
   if (!detail) return <p className="vf-muted">Loading person…</p>;
+  const years = formatTheographicYearRange(detail.birth_year, detail.death_year);
+  const theographic = entityId.startsWith("theo_");
   return (
     <ReferenceProfileShell
       title={detail.display_name}
       subtitle={detail.gender ?? undefined}
       description={detail.description}
       aliases={detail.aliases}
-      years={
-        detail.birth_year || detail.death_year
-          ? `${detail.birth_year ?? "?"} – ${detail.death_year ?? "?"}`
-          : undefined
-      }
+      years={years}
+      yearsNote={theographic ? THEOGRAPHIC_CHRONOLOGY_LABEL : undefined}
+      sourceAttribution={theographic ? "Theographic Bible Metadata" : undefined}
       scriptureRefs={detail.scripture_refs}
       app={app}
       tabs={tabs}
@@ -62,6 +68,7 @@ export function PlaceProfileView({
     detail.latitude != null && detail.longitude != null
       ? `${detail.latitude.toFixed(2)}°, ${detail.longitude.toFixed(2)}°`
       : undefined;
+  const theographic = entityId.startsWith("theo_");
   return (
     <ReferenceProfileShell
       title={detail.display_name}
@@ -69,17 +76,14 @@ export function PlaceProfileView({
       description={detail.description}
       aliases={detail.aliases}
       years={coords}
+      sourceAttribution={theographic ? "Theographic Bible Metadata" : undefined}
       scriptureRefs={detail.scripture_refs}
       app={app}
       tabs={tabs}
       onAddToSpace={() => void addRefToSpace(app, "place", detail.id, detail.display_name)}
       extra={
         detail.latitude != null && detail.longitude != null ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void tabs.openMapTab(detail.id)}
-          >
+          <Button size="sm" variant="ghost" onClick={() => void tabs.openMapTab(detail.id)}>
             Show on map
           </Button>
         ) : null
@@ -102,17 +106,16 @@ export function EventProfileView({
     void api.referenceEventDetail(entityId).then(setDetail);
   }, [entityId]);
   if (!detail) return <p className="vf-muted">Loading event…</p>;
+  const years = formatEventYears(detail);
   return (
     <ReferenceProfileShell
       title={detail.title}
       subtitle={detail.date_precision ?? undefined}
       description={detail.description}
       aliases={[]}
-      years={
-        detail.start_year != null
-          ? `${detail.start_year}${detail.end_year && detail.end_year !== detail.start_year ? ` – ${detail.end_year}` : ""}`
-          : undefined
-      }
+      years={years}
+      yearsNote={THEOGRAPHIC_CHRONOLOGY_LABEL}
+      sourceAttribution="Theographic Bible Metadata"
       scriptureRefs={[]}
       app={app}
       tabs={tabs}
@@ -121,12 +124,21 @@ export function EventProfileView({
   );
 }
 
+function formatEventYears(detail: ReferenceEventDetail): string | undefined {
+  if (detail.start_year == null && detail.end_year == null) return undefined;
+  const start = formatTheographicYear(detail.start_year);
+  if (detail.end_year == null || detail.end_year === detail.start_year) return start;
+  return `${start} – ${formatTheographicYear(detail.end_year)}`;
+}
+
 function ReferenceProfileShell({
   title,
   subtitle,
   description,
   aliases,
   years,
+  yearsNote,
+  sourceAttribution,
   scriptureRefs,
   app,
   tabs,
@@ -138,25 +150,53 @@ function ReferenceProfileShell({
   description?: string | null;
   aliases: string[];
   years?: string;
+  yearsNote?: string;
+  sourceAttribution?: string;
   scriptureRefs: { osis_id: string; chapter: number; verse: number }[];
   app: App;
   tabs: ResearchTabsApi;
   onAddToSpace: () => void;
   extra?: React.ReactNode;
 }) {
+  const navigateScripture = (
+    target: { osisId: string; chapter: number; verse: number },
+    ev: React.MouseEvent,
+  ) => {
+    void (async () => {
+      if (ev.metaKey || ev.ctrlKey) {
+        await tabs.openOrActivate("scripture", {
+          scripture: {
+            editionId: app.editionId,
+            osisId: target.osisId,
+            chapter: target.chapter,
+          },
+        });
+      } else {
+        await tabs.openOrActivate("scripture");
+      }
+      await app.navigateTo(target.osisId, target.chapter, target.verse);
+    })();
+  };
+
   return (
     <article className="explorer-profile">
       <header className="explorer-profile__header">
         <div>
           <h2>{title}</h2>
           {subtitle && <p className="explorer-profile__meta">{subtitle}</p>}
-          {years && <p className="explorer-profile__meta vf-mono">{years}</p>}
+          {years && <p className="explorer-profile__dates">{years}</p>}
+          {yearsNote && <p className="explorer-profile__chrono vf-muted vf-small">{yearsNote}</p>}
+          {sourceAttribution && (
+            <p className="explorer-profile__source vf-muted vf-small">Source: {sourceAttribution}</p>
+          )}
         </div>
         <ProfileActions onAdd={onAddToSpace} extra={extra} />
       </header>
-      {description && <p className="explorer-profile__desc">{description}</p>}
+      {description && (
+        <SourceDescription text={description} onScripture={(t, _l, ev) => navigateScripture(t, ev)} />
+      )}
       {aliases.length > 0 && (
-        <p className="vf-muted vf-small">
+        <p className="vf-muted vf-small explorer-profile__aliases">
           Also known as: {aliases.slice(0, 12).join(", ")}
           {aliases.length > 12 ? "…" : ""}
         </p>

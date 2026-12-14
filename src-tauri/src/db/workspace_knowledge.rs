@@ -1,5 +1,6 @@
 use crate::db::workspace::{get_space_item, list_spaces};
 use crate::db::workspace_hierarchy::breadcrumb_path;
+use crate::db::workspace_ref_label::compact_passage_ref_label;
 use crate::error::AppResult;
 use crate::models::KnowledgeSearchHit;
 use rusqlite::{params, Connection};
@@ -145,11 +146,8 @@ pub fn upsert_item_doc(
             t
         }
         _ => {
+            ref_label = compact_passage_ref_label(&detail.verses);
             for v in &detail.verses {
-                ref_label.push_str(&format!(
-                    "{} {}:{} ",
-                    v.book_name, v.chapter, v.verse
-                ));
                 body.push_str(&v.display_text);
                 body.push(' ');
             }

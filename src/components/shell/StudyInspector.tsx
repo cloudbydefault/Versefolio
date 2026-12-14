@@ -153,6 +153,10 @@ function SelectionInspector({
     <div>
       <Label>Selected passage</Label>
       <p style={{ margin: "4px 0 12px", fontFamily: "var(--font-scripture)" }}>{app.selectionLabel}</p>
+      <p className="vf-muted vf-small" style={{ margin: "0 0 12px" }}>
+        Cross-references for the first selected verse are listed below. Use{" "}
+        <strong>Cross-references</strong> on the selection toolbar to jump here.
+      </p>
       <ul style={{ listStyle: "none", padding: 0, margin: "0 0 16px" }}>
         {app.selectedRefs.map((r) => {
           const key = verseKey(r);

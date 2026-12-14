@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { highlightLatinText } from "../../lib/highlight";
+import {
+  formatKnowledgeRefLabel,
+  formatKnowledgeSnippet,
+  titleWithoutRedundantBreadcrumb,
+} from "../../lib/knowledgeSnippet";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { KnowledgeSearchHit, SpaceSummary } from "../../types";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
@@ -149,20 +154,25 @@ export function KnowledgeWorkspace({
         </div>
       ) : (
         <ul className="knowledge-hits">
-          {hits.map((hit) => (
-            <li key={hit.doc_key}>
-              <button type="button" className="knowledge-hit" onClick={() => void openHit(hit)}>
-                <div className="knowledge-hit__meta">
-                  <span className="vf-badge">{hit.doc_type}</span>
-                  {hit.ref_label && <span className="vf-muted">{hit.ref_label}</span>}
-                </div>
-                <strong>{hit.title}</strong>
-                <p className="knowledge-hit__snippet">
-                  {highlightLatinText(hit.snippet.replace(/<[^>]+>/g, ""), query)}
-                </p>
-              </button>
-            </li>
-          ))}
+          {hits.map((hit) => {
+            const title = titleWithoutRedundantBreadcrumb(hit.title);
+            const refLabel = formatKnowledgeRefLabel(hit.ref_label, title);
+            const preview = formatKnowledgeSnippet(hit.snippet);
+            return (
+              <li key={hit.doc_key}>
+                <button type="button" className="knowledge-hit" onClick={() => void openHit(hit)}>
+                  <div className="knowledge-hit__meta">
+                    <span className="vf-badge">{hit.doc_type}</span>
+                    {refLabel && <span className="vf-muted">{refLabel}</span>}
+                  </div>
+                  <strong>{title}</strong>
+                  <p className="knowledge-hit__snippet">
+                    {highlightLatinText(preview, query)}
+                  </p>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

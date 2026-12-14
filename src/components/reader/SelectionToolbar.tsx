@@ -1,4 +1,4 @@
-import { Copy, FolderPlus, Highlighter, X } from "lucide-react";
+import { Copy, FolderPlus, Highlighter, Link2, X } from "lucide-react";
 import { useState } from "react";
 import { HIGHLIGHT_COLORS } from "../../types";
 import { Button } from "../ui";
@@ -13,6 +13,7 @@ export function SelectionToolbar({
   onDragStart,
   onHighlight,
   onRemoveHighlight,
+  onCrossReferences,
 }: {
   count: number;
   label: string;
@@ -23,6 +24,7 @@ export function SelectionToolbar({
   onDragStart: (e: React.DragEvent) => void;
   onHighlight?: (color: string) => void;
   onRemoveHighlight?: () => void;
+  onCrossReferences?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   if (count === 0) return null;
@@ -31,6 +33,12 @@ export function SelectionToolbar({
       <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
         {count} selected · {label}
       </span>
+      {onCrossReferences && count === 1 && (
+        <Button variant="ghost" size="sm" onClick={onCrossReferences}>
+          <Link2 size={14} />
+          Cross-references
+        </Button>
+      )}
       <Button variant="primary" size="sm" onClick={onAddToSpace}>
         <FolderPlus size={14} />
         Add to Space

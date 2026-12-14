@@ -376,6 +376,17 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setInspector((p) => (p.type === "selection" ? { type: "none" } : p));
   };
 
+  const openCrossReferences = () => {
+    if (selectedRefs.length === 0) return;
+    setInspector({ type: "selection" });
+    options?.onExpandInspector?.();
+    requestAnimationFrame(() => {
+      document
+        .getElementById("inspector-cross-references")
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
+
   const startDragSelection = (e: React.DragEvent) => {
     if (selectedRefs.length === 0) return;
     writeDndPayload(
@@ -1205,6 +1216,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     openStrongHit,
     addLexicalToSpace,
     clearSelection,
+    openCrossReferences,
     startDragSelection,
     addSelectionToSpace,
     createSpace,
