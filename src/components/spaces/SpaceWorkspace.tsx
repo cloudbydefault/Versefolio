@@ -1,10 +1,8 @@
-import { FileText, GripVertical, Plus } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
-import { readDndPayload, writeDndPayload } from "../../lib/dndPayload";
-import { renderMarkdownPreview } from "../../lib/markdownPreview";
-import { verseKey } from "../../types";
 import { Button, Input } from "../ui";
 import { MarkdownNoteEditor } from "./MarkdownNoteEditor";
+import { SpaceItemList } from "./SpaceItemList";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -35,6 +33,9 @@ export function SpaceWorkspace({ app }: { app: App }) {
         item={editing}
         onSave={app.saveNote}
         onDone={() => app.setEditingNoteId(null)}
+        registerSaveHandlers={app.registerNoteSaveHandlers}
+        selectedRefs={app.selectedRefs}
+        onAttachVerseRefs={(refs) => void app.attachVerseRefsToNote(editing.id, refs)}
       />
     );
   }
@@ -106,6 +107,28 @@ export function SpaceWorkspace({ app }: { app: App }) {
         />
       </section>
 
+      {app.selectedItemIds.length > 0 && (
+        <div className="space-bulk-bar" role="toolbar" aria-label="Selected items">
+          <span>{app.selectedItemIds.length} selected</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              const tags = window.prompt("Tags (comma-separated)");
+              if (tags) void app.bulkTagSelected(tags);
+            }}
+          >
+            Tag
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void app.bulkRemoveSelected()}>
+            Remove
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => app.setSelectedItemIds([])}>
+            Clear
+          </Button>
+        </div>
+      )}
+
       {app.spaceSearchHits.length > 0 && (
         <ul className="space-search-hits">
           {app.spaceSearchHits.map((h) => (
@@ -118,118 +141,12 @@ export function SpaceWorkspace({ app }: { app: App }) {
         </ul>
       )}
 
-      <section
-        className="capture-list space-workspace__drops"
-        onDragOver={(e) => {
-          e.preventDefault();
-          app.setDragOverSpaceId(space.id);
-        }}
-        onDragLeave={() => app.setDragOverSpaceId(null)}
-        onDrop={(e) => {
-          e.preventDefault();
-          const payload = readDndPayload(e.dataTransfer);
-          if (payload?.kind === "verses") void app.onDropVersesPayload(space.id, payload.refs);
-          app.setDragOverSpaceId(null);
-        }}
-      >
-        {filteredItems.length === 0 ? (
-          <div className="vf-empty vf-empty--drop">
-            <p className="vf-empty__title">No items yet</p>
-            <p>Drag verses, lexicon entries, or notes here — or use Add to Space while reading.</p>
-          </div>
-        ) : (
-          filteredItems.map((item) => (
-            <article
-              key={item.id}
-              className={`capture-card ${app.selectedItemIds.includes(item.id) ? "capture-card--selected" : ""}`}
-              draggable
-              onDragStart={(e) => {
-                const ids =
-                  app.selectedItemIds.length > 0 && app.selectedItemIds.includes(item.id)
-                    ? app.selectedItemIds
-                    : [item.id];
-                writeDndPayload(
-                  e.dataTransfer,
-                  { kind: "space_items", itemIds: ids, mode: e.altKey ? "copy" : "move" },
-                  `${ids.length} item${ids.length === 1 ? "" : "s"}${e.altKey ? " (copy)" : ""}`,
-                );
-              }}
-              onClick={(ev) => {
-                if (ev.metaKey || ev.ctrlKey) {
-                  setToggle(app, item.id);
-                } else {
-                  app.setSelectedItemIds([item.id]);
-                }
-              }}
-            >
-              <GripVertical size={14} className="capture-card__handle" aria-hidden />
-              {item.item_kind === "note" && (
-                <>
-                  <h3>{item.title ?? "Untitled note"}</h3>
-                  <div
-                    className="capture-card__note-preview"
-                    dangerouslySetInnerHTML={{
-                      __html: renderMarkdownPreview((item.body_markdown ?? "").slice(0, 400)),
-                    }}
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => app.setEditingNoteId(item.id)}>
-                    Edit note
-                  </Button>
-                </>
-              )}
-              {item.item_kind === "lexical" && (
-                <>
-                  <header className="capture-card__ref">
-                    <h3>{item.lexical_label ?? item.lexical_lemma ?? item.lexical_strong}</h3>
-                    <span className="capture-card__edition">Lexicon</span>
-                  </header>
-                  <p className="capture-card__text vf-mono">{item.lexical_strong}</p>
-                </>
-              )}
-              {item.item_kind !== "lexical" && item.item_kind !== "note" &&
-                item.verses.map((v) => (
-                  <hgroup
-                    key={verseKey(v)}
-                    className={`capture-card__block ${v.text_unresolved ? "capture-card__block--unresolved" : ""}`}
-                  >
-                    <header className="capture-card__ref">
-                      <h3>
-                        {v.book_name} {v.chapter}:{v.verse}
-                      </h3>
-                      <span className="capture-card__edition">{v.edition_id}</span>
-                    </header>
-                    <p className="capture-card__text scripture-block">{v.display_text}</p>
-                  </hgroup>
-                ))}
-              {item.note && <p className="capture-card__note">{item.note}</p>}
-              {item.tags.length > 0 && (
-                <div className="capture-card__tags">
-                  {item.tags.map((t) => (
-                    <span key={t} className="vf-chip">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="capture-card__actions">
-                <Button variant="ghost" size="sm" onClick={() => void app.openCaptureInReader(item)}>
-                  Open
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => app.setInspector({ type: "item", item })}>
-                  Inspector
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void app.removeItem(item.id)}>
-                  Remove
-                </Button>
-              </div>
-            </article>
-          ))
-        )}
-      </section>
+      <SpaceItemList
+        app={app}
+        spaceId={space.id}
+        items={app.spaceItems}
+        displayItems={filteredItems}
+      />
     </div>
   );
-}
-
-function setToggle(app: App, id: string) {
-  app.setSelectedItemIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 }

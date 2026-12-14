@@ -136,6 +136,45 @@
   border-color: var(--color-drop-target-border);
 }
 
+.space-row--drop-invalid {
+  outline: 1px dashed var(--color-danger, #c44);
+  opacity: 0.85;
+}
+
+.space-item-drop-indicator {
+  height: 3px;
+  margin: 2px 0;
+  border-radius: 2px;
+  transition: background 0.1s;
+}
+
+.space-item-drop-indicator--active {
+  background: var(--color-accent);
+  height: 4px;
+}
+
+.space-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.capture-card__handle {
+  border: none;
+  background: transparent;
+  padding: 4px;
+  cursor: grab;
+  color: var(--color-text-tertiary);
+}
+
+.vf-drag-hint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: 8px;
+}
+
 .space-row__meta {
   margin-left: auto;
   font-size: 11px;

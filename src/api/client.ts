@@ -242,13 +242,13 @@ export const api = {
     invoke<SpaceItemDetail>("spaces_note_create", { spaceId, title }),
   spacesNoteUpdate: (
     itemId: string,
-    fields: { title?: string; bodyMarkdown?: string },
+    fields: { title?: string; bodyMarkdown?: string; refs?: import("../types").SpaceNoteRef[] },
   ) =>
     invoke<SpaceItemDetail>("spaces_note_update", {
       item_id: itemId,
       title: fields.title ?? null,
       bodyMarkdown: fields.bodyMarkdown ?? null,
-      refs: null,
+      refs: fields.refs ?? null,
     }),
   spacesSearch: (spaceId: string, query: string, includeDescendants: boolean) =>
     invoke<SpaceSearchHit[]>("spaces_search", {

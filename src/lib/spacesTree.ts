@@ -23,3 +23,24 @@ export function buildSpaceTree(spaces: SpaceSummary[]): SpaceTreeNode[] {
     }));
   return walk(null);
 }
+
+/** True when `candidateId` is nested under `ancestorId` (not equal). */
+export function isDescendantSpace(
+  spaces: SpaceSummary[],
+  ancestorId: string,
+  candidateId: string,
+): boolean {
+  if (ancestorId === candidateId) return false;
+  let current: string | null | undefined = candidateId;
+  const seen = new Set<string>();
+  while (current) {
+    const row = spaces.find((s) => s.id === current);
+    if (!row) break;
+    if (row.parent_id === ancestorId) return true;
+    const parent = row.parent_id ?? null;
+    if (!parent || seen.has(parent)) break;
+    seen.add(parent);
+    current = parent;
+  }
+  return false;
+}

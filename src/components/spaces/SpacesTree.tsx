@@ -1,19 +1,36 @@
 import { ChevronDown, ChevronRight, FolderKanban, GripVertical } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
-import { buildSpaceTree, type SpaceTreeNode } from "../../lib/spacesTree";
 import { readDndPayload, writeDndPayload } from "../../lib/dndPayload";
+import { dropTargetValid } from "../../lib/dndSession";
+import { autoScrollNearEdge } from "../../lib/sidebarAutoScroll";
+import { buildSpaceTree, isDescendantSpace, type SpaceTreeNode } from "../../lib/spacesTree";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
-export function SpacesTree({ app }: { app: App }) {
+export function SpacesTree({
+  app,
+  scrollRef,
+}: {
+  app: App;
+  scrollRef?: React.RefObject<HTMLElement | null>;
+}) {
   const tree = useMemo(() => buildSpaceTree(app.spaces), [app.spaces]);
 
   const onDropSpace = (targetId: string, e: React.DragEvent) => {
     e.preventDefault();
     app.setDragOverSpaceId(null);
+    app.setDragOverInvalidSpaceId(null);
     const payload = readDndPayload(e.dataTransfer);
     if (!payload) return;
+    if (
+      !dropTargetValid(payload, { type: "space", spaceId: targetId }, {
+        activeSpaceId: app.activeSpaceId,
+        isDescendantSpace: (a, b) => isDescendantSpace(app.spaces, a, b),
+      })
+    ) {
+      return;
+    }
     if (payload.kind === "verses") {
       void app.onDropVersesPayload(targetId, payload.refs);
     } else if (payload.kind === "space_items") {
@@ -23,8 +40,12 @@ export function SpacesTree({ app }: { app: App }) {
     }
   };
 
+  const onTreeDragOver = (e: React.DragEvent) => {
+    if (scrollRef?.current) autoScrollNearEdge(scrollRef.current, e.clientY);
+  };
+
   return (
-    <div className="spaces-tree" role="tree" aria-label="Spaces">
+    <div className="spaces-tree" role="tree" aria-label="Spaces" onDragOver={onTreeDragOver}>
       {tree.length === 0 ? (
         <p style={{ padding: "8px 12px", color: "var(--color-text-tertiary)", fontSize: 12 }}>
           Create a Space to collect passages while you read or search.
@@ -52,28 +73,78 @@ function SpaceTreeNodeRow({
   const { space } = node;
   const expanded = space.is_expanded !== false;
   const hasChildren = node.children.length > 0;
+  const hoverTimer = useRef<number | null>(null);
+
+  const clearHover = () => {
+    if (hoverTimer.current != null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  };
+
+  const evaluateDrop = (e: React.DragEvent) => {
+    const payload = readDndPayload(e.dataTransfer);
+    if (!payload && e.dataTransfer.types.length === 0) return;
+    const p =
+      payload ??
+      (e.dataTransfer.types.includes("application/vnd.versefolio.verse-refs+json")
+        ? { kind: "verses" as const, refs: [] }
+        : null);
+    const valid =
+      p &&
+      dropTargetValid(p, { type: "space", spaceId: space.id }, {
+        activeSpaceId: app.activeSpaceId,
+        isDescendantSpace: (a, b) => isDescendantSpace(app.spaces, a, b),
+      });
+    if (valid) {
+      app.setDragOverSpaceId(space.id);
+      app.setDragOverInvalidSpaceId(null);
+    } else if (p) {
+      app.setDragOverInvalidSpaceId(space.id);
+      app.setDragOverSpaceId(null);
+    }
+  };
+
+  const dropClass =
+    app.dragOverSpaceId === space.id
+      ? "space-row--drop"
+      : app.dragOverInvalidSpaceId === space.id
+        ? "space-row--drop-invalid"
+        : "";
 
   return (
     <div role="treeitem" aria-expanded={hasChildren ? expanded : undefined}>
       <TreeRow
-        className={`space-row ${app.activeSpaceId === space.id ? "space-row--active" : ""} ${
-          app.dragOverSpaceId === space.id ? "space-row--drop" : ""
-        }`}
+        className={`space-row ${app.activeSpaceId === space.id ? "space-row--active" : ""} ${dropClass}`}
         style={{ paddingLeft: 8 + depth * 14 }}
         draggable
         onDragStart={(e) => {
           writeDndPayload(e.dataTransfer, { kind: "space", spaceId: space.id }, space.name);
         }}
-        onClick={() => app.selectSpace(space.id)}
+        onClick={() => void app.selectSpace(space.id)}
         onContextMenu={(e) => app.openSpaceContextMenu(space, e.clientX, e.clientY)}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.length) {
-            e.preventDefault();
-            app.setDragOverSpaceId(space.id);
+          if (!e.dataTransfer.types.length) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          evaluateDrop(e);
+          if (!expanded && hasChildren) {
+            if (hoverTimer.current == null) {
+              hoverTimer.current = window.setTimeout(() => {
+                void app.setSpaceExpanded(space.id, true);
+              }, 450);
+            }
           }
         }}
-        onDragLeave={() => app.setDragOverSpaceId(null)}
-        onDrop={(e) => onDropSpace(space.id, e)}
+        onDragLeave={() => {
+          clearHover();
+          app.setDragOverSpaceId(null);
+          app.setDragOverInvalidSpaceId(null);
+        }}
+        onDrop={(e) => {
+          clearHover();
+          onDropSpace(space.id, e);
+        }}
       >
         {hasChildren ? (
           <button

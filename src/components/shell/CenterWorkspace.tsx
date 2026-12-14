@@ -197,6 +197,8 @@ export function CenterWorkspace({
             onAnnotationsChanged={() =>
               void app.refreshEditionStrongAvailability({ reloadChapter: false })
             }
+            onPrepareWorkspaceRestore={() => app.prepareForWorkspaceRestore()}
+            onWorkspaceRestored={() => app.refreshWorkspaceAfterRestore()}
           />
         )}
       </div>

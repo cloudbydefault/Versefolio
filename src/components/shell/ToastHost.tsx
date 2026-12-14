@@ -33,6 +33,21 @@ export function ToastHost({
           Undo
         </Button>
       )}
+      {toast.kind === "undo_bulk" && (
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={async () => {
+            for (const item of toast.items) {
+              await api.spacesRestoreItem(item);
+            }
+            onDismiss();
+            await onRefresh();
+          }}
+        >
+          Undo all
+        </Button>
+      )}
       <Button variant="ghost" size="sm" onClick={onDismiss}>
         Close
       </Button>

@@ -180,10 +180,23 @@ pub fn space_delete_plan(conn: &Connection, space_id: &str) -> AppResult<SpaceDe
         params![space_id],
         |r| r.get(0),
     )?;
+    let descendants = collect_descendant_ids(conn, space_id)?;
+    let descendant_space_count = descendants.len() as u64;
+    let mut descendant_item_count = item_count;
+    for id in &descendants {
+        let n: u64 = conn.query_row(
+            "SELECT COUNT(*) FROM space_items WHERE space_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+        descendant_item_count += n;
+    }
     Ok(SpaceDeletePlan {
         space_id: space_id.to_string(),
         child_count,
         item_count,
+        descendant_space_count,
+        descendant_item_count,
     })
 }
 

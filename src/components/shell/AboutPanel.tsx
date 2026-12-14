@@ -10,10 +10,14 @@ export function AboutPanel({
   init,
   annotationOp,
   onAnnotationsChanged,
+  onPrepareWorkspaceRestore,
+  onWorkspaceRestored,
 }: {
   init: AppInitStatus | null;
   annotationOp: AnnotationOperationApi;
   onAnnotationsChanged?: () => void;
+  onPrepareWorkspaceRestore?: () => Promise<void>;
+  onWorkspaceRestored?: () => Promise<void>;
 }) {
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
@@ -154,7 +158,10 @@ export function AboutPanel({
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
-      <WorkspaceBackupPanel />
+      <WorkspaceBackupPanel
+        onPrepareRestore={onPrepareWorkspaceRestore}
+        onRestored={onWorkspaceRestored}
+      />
       <LibraryAnnotationsPanel
         isDemoFixture={init.is_demo_fixture}
         annotationOp={annotationOp}

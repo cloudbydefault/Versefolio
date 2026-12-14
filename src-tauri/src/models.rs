@@ -83,6 +83,8 @@ pub struct SpaceDeletePlan {
     pub space_id: String,
     pub child_count: u64,
     pub item_count: u64,
+    pub descendant_space_count: u64,
+    pub descendant_item_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

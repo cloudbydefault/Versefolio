@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { writeDndPayload } from "../lib/dndPayload";
+import { moveItemByDelta } from "../lib/reorderSpaceItems";
 import type { SpaceSearchHit, VerseRef } from "../types";
 import {
   formatRefList,
@@ -26,6 +27,7 @@ import { DND_MIME, verseKey } from "../types";
 export type ToastState =
   | { kind: "message"; text: string; tone?: "default" | "success" | "error" }
   | { kind: "undo"; text: string; item: SpaceItemDetail }
+  | { kind: "undo_bulk"; text: string; items: SpaceItemDetail[] }
   | null;
 
 export type InspectorTarget =
@@ -101,6 +103,15 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     x: number;
     y: number;
   } | null>(null);
+  const [pendingDeleteSpace, setPendingDeleteSpace] = useState<SpaceSummary | null>(null);
+  const [itemContextMenu, setItemContextMenu] = useState<{
+    item: SpaceItemDetail;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [dragOverInvalidSpaceId, setDragOverInvalidSpaceId] = useState<string | null>(null);
+  const noteFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const noteCancelRef = useRef<(() => void) | null>(null);
   const [inspector, setInspector] = useState<InspectorTarget>({ type: "none" });
   const [toast, setToast] = useState<ToastState>(null);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
@@ -586,7 +597,65 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     setToast({ kind: "message", text: "Copied selection.", tone: "success" });
   };
 
+  const flushPendingNoteSave = useCallback(async () => {
+    noteCancelRef.current?.();
+    if (noteFlushRef.current) {
+      await noteFlushRef.current();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (centerView !== "space" && editingNoteId) {
+      void flushPendingNoteSave().then(() => setEditingNoteId(null));
+    }
+  }, [centerView, editingNoteId, flushPendingNoteSave]);
+
+  const registerNoteSaveHandlers = useCallback(
+    (flush: () => Promise<void>, cancel: () => void) => {
+      noteFlushRef.current = flush;
+      noteCancelRef.current = cancel;
+    },
+    [],
+  );
+
+  const prepareForWorkspaceRestore = useCallback(async () => {
+    if (noteFlushRef.current) {
+      await noteFlushRef.current();
+    }
+    noteCancelRef.current?.();
+    noteFlushRef.current = null;
+    noteCancelRef.current = null;
+  }, []);
+
+  const refreshWorkspaceAfterRestore = useCallback(async () => {
+    setEditingNoteId(null);
+    setSelectedItemIds([]);
+    setSpaceSearchHits([]);
+    setSpaceSearchQuery("");
+    setInspector({ type: "none" });
+    const list = await api.spacesList();
+    setSpaces(list);
+    setTags(await api.tagsList());
+    setActiveSpaceId(list[0]?.id ?? null);
+    if (list[0]?.id) {
+      setCenterView("space");
+      setSpaceBreadcrumb(await api.spacesBreadcrumb(list[0].id));
+      setSpaceItems(await api.spacesItems(list[0].id));
+      setSpaceTags(await api.spacesGetTags(list[0].id));
+    } else {
+      setCenterView("scripture");
+      setSpaceItems([]);
+      setSpaceTags([]);
+    }
+    setToast({
+      kind: "message",
+      text: "Workspace restored. Personal data reloaded.",
+      tone: "success",
+    });
+  }, []);
+
   const selectSpace = async (spaceId: string) => {
+    await flushPendingNoteSave();
     setActiveSpaceId(spaceId);
     setCenterView("space");
     setInspector({ type: "space", spaceId });
@@ -662,34 +731,124 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     await selectSpace(sp.id);
   };
 
+  const openNoteForEdit = async (itemId: string) => {
+    await flushPendingNoteSave();
+    setEditingNoteId(itemId);
+  };
+
+  const openItemContextMenu = (item: SpaceItemDetail, x: number, y: number) => {
+    setItemContextMenu({ item, x, y });
+  };
+
+  const bulkTagSelected = async (raw: string) => {
+    if (!activeSpaceId || selectedItemIds.length === 0) return;
+    const tags = raw
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (tags.length === 0) return;
+    await api.spacesItemsBulkTags(selectedItemIds, tags);
+    await refreshSpaces();
+    setTags(await api.tagsList());
+    setToast({ kind: "message", text: "Tags applied.", tone: "success" });
+  };
+
+  const bulkRemoveSelected = async () => {
+    if (selectedItemIds.length === 0) return;
+    const removed: SpaceItemDetail[] = [];
+    for (const id of selectedItemIds) {
+      removed.push(await api.spacesRemoveItem(id));
+    }
+    setSelectedItemIds([]);
+    await refreshSpaces();
+    setToast({
+      kind: "undo_bulk",
+      text: `${removed.length} item${removed.length === 1 ? "" : "s"} removed.`,
+      items: removed,
+    });
+  };
+
   const createNote = async (title: string) => {
     if (!activeSpaceId) return;
+    await flushPendingNoteSave();
     const note = await api.spacesNoteCreate(activeSpaceId, title);
     await refreshSpaces();
     setEditingNoteId(note.id);
     setInspector({ type: "item", item: note });
   };
 
-  const saveNote = async (itemId: string, title: string, bodyMarkdown: string) => {
-    const updated = await api.spacesNoteUpdate(itemId, { title, bodyMarkdown });
+  const saveNote = async (
+    itemId: string,
+    title: string,
+    bodyMarkdown: string,
+    refs?: import("../types").SpaceNoteRef[],
+  ) => {
+    const updated = await api.spacesNoteUpdate(itemId, { title, bodyMarkdown, refs });
     setSpaceItems((items) => items.map((i) => (i.id === itemId ? updated : i)));
-    setInspector({ type: "item", item: updated });
+    if (inspector.type === "item" && inspector.item.id === itemId) {
+      setInspector({ type: "item", item: updated });
+    }
+  };
+
+  const attachVerseRefsToNote = async (itemId: string, refs: VerseRef[]) => {
+    const item = spaceItems.find((i) => i.id === itemId);
+    if (!item) return;
+    const noteRefs = [...(item.note_refs ?? [])];
+    for (const r of refs) {
+      noteRefs.push({
+        ref_kind: "verse",
+        edition_id: r.edition_id,
+        osis_id: r.osis_id,
+        chapter: r.chapter,
+        verse: r.verse,
+      });
+    }
+    await saveNote(itemId, item.title ?? "Untitled", item.body_markdown ?? "", noteRefs);
   };
 
   const reorderSpaceItems = async (orderedIds: string[]) => {
     if (!activeSpaceId) return;
-    await api.spacesItemsReorder(activeSpaceId, orderedIds);
-    await refreshSpaces();
+    const snapshot = spaceItems;
+    setSpaceItems(
+      orderedIds
+        .map((id, sort_order) => {
+          const row = snapshot.find((i) => i.id === id);
+          return row ? { ...row, sort_order } : null;
+        })
+        .filter((x): x is SpaceItemDetail => x != null),
+    );
+    try {
+      await api.spacesItemsReorder(activeSpaceId, orderedIds);
+      await refreshSpaces();
+    } catch (e) {
+      setSpaceItems(snapshot);
+      throw e;
+    }
   };
 
-  const deleteSpace = async (spaceId: string) => {
-    await api.spacesDelete(spaceId);
+  const moveItemsByDelta = async (itemIds: string[], delta: number) => {
+    const order = spaceItems.map((i) => i.id);
+    try {
+      await reorderSpaceItems(moveItemByDelta(order, itemIds, delta));
+    } catch (e) {
+      setToast({ kind: "message", text: String(e), tone: "error" });
+    }
+  };
+
+  const requestDeleteSpace = (space: SpaceSummary) => {
+    setPendingDeleteSpace(space);
+    setSpaceContextMenu(null);
+  };
+
+  const deleteSpaceWithStrategy = async (spaceId: string, strategy: string, moveItemsTo: string | null) => {
+    await api.spacesDeleteWithStrategy(spaceId, strategy, moveItemsTo ?? undefined);
     if (activeSpaceId === spaceId) {
       setActiveSpaceId(null);
       setCenterView("scripture");
       setInspector({ type: "none" });
     }
     setSpaces(await api.spacesList());
+    setPendingDeleteSpace(null);
     setToast({ kind: "message", text: "Space deleted.", tone: "default" });
   };
 
@@ -817,8 +976,27 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     createChildSpace,
     createNote,
     saveNote,
+    attachVerseRefsToNote,
     reorderSpaceItems,
+    moveItemsByDelta,
     spaceBreadcrumb,
+    setSpaceItems,
+    pendingDeleteSpace,
+    setPendingDeleteSpace,
+    deleteSpaceWithStrategy,
+    requestDeleteSpace,
+    itemContextMenu,
+    setItemContextMenu,
+    openItemContextMenu,
+    openNoteForEdit,
+    bulkTagSelected,
+    bulkRemoveSelected,
+    flushPendingNoteSave,
+    registerNoteSaveHandlers,
+    prepareForWorkspaceRestore,
+    refreshWorkspaceAfterRestore,
+    dragOverInvalidSpaceId,
+    setDragOverInvalidSpaceId,
     loadChapter,
     changeBook,
     changeChapter,
@@ -826,7 +1004,6 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     stepChapter,
     copySelection,
     selectSpace,
-    deleteSpace,
     openCaptureInReader,
     refreshSpaces,
     refreshEditionStrongAvailability,

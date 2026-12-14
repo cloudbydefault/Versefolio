@@ -8,7 +8,9 @@ import {
   Tags,
   ScrollText,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ItemContextMenu } from "../spaces/ItemContextMenu";
+import { DeleteSpaceDialog } from "../spaces/DeleteSpaceDialog";
 import { useTheme } from "../../hooks/useTheme";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import type { SpaceSummary } from "../../types";
@@ -37,6 +39,7 @@ export function Sidebar({
   const [ctx, setCtx] = useState<{ space: SpaceSummary; x: number; y: number } | null>(
     null,
   );
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   return (
     <aside className="sidebar">
@@ -46,7 +49,7 @@ export function Sidebar({
         Versefolio
       </div>
 
-      <div className="sidebar__scroll">
+      <div className="sidebar__scroll" ref={scrollRef}>
         <nav className="sidebar__section" aria-label="Primary">
           <SidebarLink
             icon={<Search size={16} />}
@@ -99,7 +102,7 @@ export function Sidebar({
                 <Plus size={14} />
                 New Space
               </Button>
-              <SpacesTree app={app} />
+              <SpacesTree app={app} scrollRef={scrollRef} />
             </div>
           )}
         </div>
@@ -141,9 +144,41 @@ export function Sidebar({
           }}
           onDelete={() => {
             const s = (ctx ?? app.spaceContextMenu)!.space;
-            void app.deleteSpace(s.id);
+            app.requestDeleteSpace(s);
             setCtx(null);
             app.setSpaceContextMenu(null);
+          }}
+        />
+      )}
+
+      {app.pendingDeleteSpace && (
+        <DeleteSpaceDialog
+          space={app.pendingDeleteSpace}
+          spaces={app.spaces}
+          onClose={() => app.setPendingDeleteSpace(null)}
+          onConfirm={(strategy, moveItemsTo) =>
+            app.deleteSpaceWithStrategy(app.pendingDeleteSpace!.id, strategy, moveItemsTo)
+          }
+        />
+      )}
+
+      {app.itemContextMenu && (
+        <ItemContextMenu
+          x={app.itemContextMenu.x}
+          y={app.itemContextMenu.y}
+          item={app.itemContextMenu.item}
+          onClose={() => app.setItemContextMenu(null)}
+          onMoveUp={() => {
+            void app.moveItemsByDelta([app.itemContextMenu!.item.id], -1);
+            app.setItemContextMenu(null);
+          }}
+          onMoveDown={() => {
+            void app.moveItemsByDelta([app.itemContextMenu!.item.id], 1);
+            app.setItemContextMenu(null);
+          }}
+          onRemove={() => {
+            void app.removeItem(app.itemContextMenu!.item.id);
+            app.setItemContextMenu(null);
           }}
         />
       )}

@@ -2,7 +2,7 @@
 
 **Branch:** `feature/full-corpus-search`  
 **Phase A:** accepted (manual GUI)  
-**Phase B:** engineering checkpoint (0.3A target) — hierarchical Spaces, notes, backup  
+**Phase B:** completion checkpoint — hierarchical Spaces, safe delete/reorder, notes, backup + UI refresh  
 **Phase C:** not started (requires explicit approval)
 
 ## Phase B — Advanced Spaces (engineering)
@@ -16,9 +16,9 @@
 
 ### UI
 
-- Sidebar **Spaces tree** (expand/collapse, drag Space nodes)
-- **Space workspace**: breadcrumbs, filters, in-space search, notes editor, item DnD (Alt = copy)
-- Library → **Personal workspace backup** (exclude corpus / LSG JSONL)
+- Sidebar **Spaces tree** (expand/collapse, drag Space nodes, safe delete dialog)
+- **Space workspace**: breadcrumbs, filters, in-space search, notes editor, item reorder + DnD (Alt = copy), bulk tag/remove + undo
+- Library → **Personal workspace backup** (exclude corpus / LSG JSONL) with automatic post-restore refresh
 
 ### Docs
 

@@ -5,7 +5,13 @@ import { useReadingSettings } from "../../hooks/useReadingSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { Button } from "../ui";
 
-export function WorkspaceBackupPanel({ onRestored }: { onRestored?: () => void }) {
+export function WorkspaceBackupPanel({
+  onPrepareRestore,
+  onRestored,
+}: {
+  onPrepareRestore?: () => Promise<void>;
+  onRestored?: () => Promise<void>;
+}) {
   const { theme } = useTheme();
   const { settings } = useReadingSettings();
   const [status, setStatus] = useState<string | null>(null);
@@ -62,9 +68,10 @@ export function WorkspaceBackupPanel({ onRestored }: { onRestored?: () => void }
               `Restore workspace from backup?\n\nSpaces: ${preview.manifest.space_count}\nItems: ${preview.manifest.space_item_count}\n\nA safety copy of the current workspace is kept before restore.`,
             );
             if (!ok) return;
+            await onPrepareRestore?.();
             const safety = await api.workspaceRestore(file);
+            await onRestored?.();
             setStatus(`Restored. Safety copy: ${safety}`);
-            onRestored?.();
           }}
         >
           Restore backup…

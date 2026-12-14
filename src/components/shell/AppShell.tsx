@@ -34,6 +34,14 @@ export function AppShell() {
     if (inspectorCollapsed) inspectorRef.current?.collapse();
   }, [inspectorCollapsed]);
 
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      void app.flushPendingNoteSave();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [app.flushPendingNoteSave]);
+
   const collapseInspector = () => {
     inspectorRef.current?.collapse();
     setInspectorCollapsed(true);

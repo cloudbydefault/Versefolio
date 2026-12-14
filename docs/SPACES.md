@@ -16,12 +16,30 @@ Workspace schema **v3** adds nested Spaces while preserving stable Space IDs fro
 
 ## Deletion
 
-Use `spaces_delete_plan` + `spaces_delete_with_strategy`:
+The sidebar **Delete Space** action opens a plan dialog (`spaces_delete_plan` → `spaces_delete_with_strategy`):
 
-- `require_empty` — safest default.
-- `promote_children` — reparent child Spaces; optional `move_items_to` for captures.
-- `delete_cascade` — explicit destructive removal of descendants (UI must confirm).
+| Strategy | Behavior |
+|----------|----------|
+| `promote_children` | Default when supported: child Spaces reparent to the deleted Space’s parent; optional destination Space for research objects. |
+| `require_empty` | Allowed only when the subtree has no descendant Spaces and no items. |
+| `delete_cascade` | Removes the Space and all descendants; UI requires typing `DELETE`. |
+
+Counts shown: direct children, total descendant Spaces, and items in the subtree.
+
+## In-Space ordering
+
+With filter **All**, items reorder via drag handles (HTML5 DnD on the list, not a second DnD stack), insertion indicators, and item context menu **Move up/down**. Persistence: `spaces_items_reorder` with optimistic UI and rollback on failure. Reorder is disabled while a type filter is active (order would be ambiguous).
+
+## Bulk actions
+
+Multi-select (checkbox / modifier clicks) supports bulk tagging and bulk remove with a toast **Undo** that restores prior placement.
 
 ## Drag and drop
 
 Payload MIME: `application/vnd.versefolio.dnd+json` (`verses` | `space_items` | `space`). Legacy verse JSON remains supported for drops.
+
+Sidebar: auto-scroll during drag, expand collapsed Space targets on hover, invalid targets styled (e.g. parent into descendant). **Alt** while dragging space items copies instead of moving. **Escape** cancels the drag session. Item drags start from handles to avoid conflicting with Scripture selection or note editing.
+
+## After workspace restore
+
+Backup restore flushes/cancels pending note autosave, then reloads Spaces, tags, items, clears selections and inspector, and navigates to a safe Space or Scripture view (`docs/WORKSPACE_BACKUP.md`).

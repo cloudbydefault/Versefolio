@@ -155,6 +155,8 @@ export interface SpaceDeletePlan {
   space_id: string;
   child_count: number;
   item_count: number;
+  descendant_space_count: number;
+  descendant_item_count: number;
 }
 
 export interface WorkspaceBackupManifest {
