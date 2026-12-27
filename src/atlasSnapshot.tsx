@@ -25,11 +25,7 @@ function Harness() {
   if (!places) return <p className="vf-muted">Loading atlas snapshot data…</p>;
   return (
     <div className="biblical-atlas biblical-atlas--snapshot">
-      <BiblicalAtlas
-        tabs={tabsStub}
-        placesOverride={places}
-        snapshotMode
-      />
+      <BiblicalAtlas tabs={tabsStub} placesOverride={places} />
     </div>
   );
 }

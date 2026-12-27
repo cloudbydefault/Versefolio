@@ -2,33 +2,40 @@
 
 ## Decision
 
-**Retain SVG + `d3-geo` equirectangular** (`BiblicalAtlas.tsx`). MapLibre GL JS and Leaflet were considered for cartographic maturity but rejected for this release:
+**Leaflet 1.9.4** (`BiblicalAtlas.tsx`) is the authoritative map engine for center, zoom, and bounds. The previous custom SVG + `d3-geo` camera was removed; Natural Earth GeoJSON and place APIs are unchanged.
 
-| Criterion | SVG + d3-geo | MapLibre / Leaflet |
-|-----------|--------------|---------------------|
-| Offline bundle | GeoJSON + CSS only | Local tiles/sprites/fonts/styles (larger, more moving parts) |
-| Screen-space labels/clusters | Native SVG pixel coords | Requires symbol layers or HTML markers |
-| Licensing | Natural Earth + app MIT | Additional style/tile attribution stacks |
-| Reliability fixes this cycle | Ocean backdrop + land-only paint, screen labels | Would not remove need for clipped vectors |
+| Criterion | Leaflet (chosen) | Custom SVG + d3-geo (retired) |
+|-----------|------------------|-------------------------------|
+| Pan / zoom after drag | Native map behavior | Fragile manual transform |
+| Offline | GeoJSON + CSS + bundled JS only | Same vectors, custom bugs |
+| Clustering | `leaflet.markercluster` | Ad-hoc grid clustering |
+| Attribution / scale | Built-in controls | Hand-rolled |
 
 ## Stack
 
 | Layer | Technology |
 |-------|------------|
+| Map engine | Leaflet 1.9.4, `leaflet.markercluster` 1.5.3 |
 | Basemap vectors | Natural Earth 1:110m (world) + 1:10m clipped (`mapshaper -clip -rewind`), `public/map/atlas/` |
-| Ocean | Full-viewport SVG rect (`--atlas-ocean`) — **not** ocean polygon fill |
-| Land / hydro | Land polygons + rivers/lakes/coastline paths |
-| Terrain | Optional WebP + meta JSON; UI gated on `MANIFEST.json` `terrain_built` |
+| Ocean / land / hydro | GeoJSON path layers; paints from CSS tokens (`--atlas-*` via `readAtlasPaint`) |
+| Resolution swap | World group below zoom 5; region detail at zoom ≥ 5 (`REGION_DETAIL_MIN_ZOOM`) |
+| Terrain | Optional WebP + meta JSON; UI hidden when `MANIFEST.json` `terrain_built` is false |
 | Places | `reference.sqlite` coordinates (OpenBible + Theographic/TIPNR) |
-| Projection | `geoEquirectangular`, shared by vectors, raster bounds, and marker projection |
-| Markers / labels | Screen space after pan/zoom; unified collision (`atlasScreenLabels.ts`) |
-| Clustering | Grid in pixel space, respects `location_group_key` (`cluster.ts`) |
-| Validation | Vitest geography tests + Playwright snapshot harness (`docs/ATLAS_RENDERING_VALIDATION.md`) |
+| Place markers | `L.circleMarker` in `L.markerClusterGroup` |
+| Geographic labels | Point GeoJSON + screen-space collision (`layoutScreenLabels`) as `L.divIcon` markers |
+| Themes | `data-theme` mutation → `restyleLayers()` |
+| Validation | Vitest (`presetBounds`, geography helpers); optional Playwright snapshot harness |
+
+## Files
+
+- `src/components/explorer/atlas/BiblicalAtlas.tsx` — UI shell + Leaflet map
+- `src/lib/atlas/leaflet/` — layer URLs, preset bounds, paint tokens
+- `src/lib/atlas/atlasScreenLabels.ts`, `labels.ts` — label collision (shared)
 
 ## Non-goals (this release)
 
 - Ancient political boundaries or reconstructed routes.
-- Runtime network map fetches.
+- Runtime network map fetches or external tile servers.
 
 ## Reproducibility
 

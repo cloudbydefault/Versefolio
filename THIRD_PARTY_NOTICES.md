@@ -60,6 +60,15 @@ ShareAlike may apply to adapted Theographic-derived database contents — preser
 
 Rust crates and npm packages are licensed per their respective `Cargo.lock` / `package-lock.json` entries (mostly MIT/Apache-2.0). No separate NOTICE is generated automatically; use `cargo license` / `license-checker` before 1.0 if required by your chosen app license.
 
+### Biblical Atlas (frontend)
+
+| Package | Version (pinned) | License |
+|---------|------------------|---------|
+| `leaflet` | 1.9.4 | BSD-2-Clause |
+| `leaflet.markercluster` | 1.5.3 | MIT |
+
+Map attribution in the UI: Natural Earth physical vectors (offline). See `public/map/ATTRIBUTION.md`.
+
 ## Attribution in the product
 
 About → references `docs/SOURCES.md` and this file. **Packaged `.app` should include a copy of this file before public download** (see `docs/PUBLICATION_BLOCKERS.md`).

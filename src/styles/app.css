@@ -2100,11 +2100,92 @@
   align-items: stretch;
 }
 
-.biblical-atlas__map-shell {
+.biblical-atlas__map-shell,
+.biblical-atlas__leaflet {
   position: relative;
   grid-column: 1;
   min-height: 420px;
   width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--atlas-ocean, #142636);
+}
+
+.biblical-atlas__leaflet .leaflet-container {
+  height: 100%;
+  min-height: 420px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  background: transparent;
+}
+
+.biblical-atlas__leaflet .leaflet-control-zoom a {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+.biblical-atlas__leaflet .leaflet-control-scale-line {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.biblical-atlas__leaflet .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.atlas-leaflet-cluster {
+  background: color-mix(in srgb, var(--color-accent) 38%, transparent);
+  border: 1.5px solid var(--color-accent);
+  border-radius: 50%;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.atlas-leaflet-geo-label span {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px var(--color-canvas);
+}
+
+.atlas-leaflet-geo-label.atlas-map__hydro-label span {
+  color: var(--atlas-hydro-label, #7aa4c4);
+  font-style: italic;
+}
+
+.atlas-leaflet-geo-label.atlas-map__region-label span {
+  color: var(--atlas-region-label, #a89870);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+.atlas-leaflet-place-tooltip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.15));
+}
+
+.marker-cluster-small,
+.marker-cluster-medium,
+.marker-cluster-large {
+  background: transparent;
 }
 
 .atlas-map__label-overlay {
