@@ -1,8 +1,10 @@
+import type { FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../../api/client";
+import { filterPlacesForVisibility } from "../../../lib/atlas/static/placeVisibility";
 import { pointInBounds } from "../../../lib/atlas/static/projection";
 import { pickViewById, pickViewForPlace } from "../../../lib/atlas/static/pickView";
-import type { StaticAtlasManifest } from "../../../lib/atlas/static/types";
+import type { PlaceVisMode, StaticAtlasManifest } from "../../../lib/atlas/static/types";
 import type { ReferencePlaceMapPoint } from "../../../types";
 import type { ResearchTabsApi } from "../../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../../hooks/useVersefolioApp";
@@ -31,6 +33,9 @@ function StaticAtlasMapView({
   onToggleNames,
   showUncertain,
   onToggleUncertain,
+  placeVisMode,
+  onPlaceVisModeChange,
+  geoLayers,
   onImageError,
   tabs,
   app,
@@ -48,22 +53,36 @@ function StaticAtlasMapView({
   onToggleNames: () => void;
   showUncertain: boolean;
   onToggleUncertain: () => void;
+  placeVisMode: PlaceVisMode;
+  onPlaceVisModeChange: (m: PlaceVisMode) => void;
+  geoLayers: { hydro: FeatureCollection<Geometry>; regions: FeatureCollection<Geometry> } | null;
   onImageError: () => void;
   tabs: ResearchTabsApi;
   app?: App;
 }) {
   const views = manifest.views;
+  const overviewViews = useMemo(
+    () => views.filter((v) => v.tier !== "study"),
+    [views],
+  );
+  const studyViews = useMemo(() => views.filter((v) => v.tier === "study"), [views]);
   const view = useMemo(() => pickViewById(views, viewId), [views, viewId]);
   const searchActive = search.trim().length > 0;
   const scale = labelScaleForView(view.id);
 
   const visiblePlaces = useMemo(() => {
-    return points.filter((p) => {
+    const inBounds = points.filter((p) => {
       if (!pointInBounds(p.latitude, p.longitude, view.bounds)) return false;
       if (!showUncertain && p.confidence != null && p.confidence < 0.5) return false;
       return true;
     });
-  }, [points, view.bounds, showUncertain]);
+    return filterPlacesForVisibility(inBounds, placeVisMode, {
+      studyIds: studyPlaceIds,
+      selectedId,
+      searchActive,
+      labelScale: scale,
+    });
+  }, [points, view.bounds, showUncertain, placeVisMode, studyPlaceIds, selectedId, searchActive, scale]);
 
   return (
     <div className="biblical-atlas">
@@ -87,9 +106,29 @@ function StaticAtlasMapView({
           <input type="checkbox" checked={showUncertain} onChange={onToggleUncertain} />
           Uncertain
         </label>
+        <fieldset className="biblical-atlas__place-mode">
+          <legend className="vf-small vf-muted">Places shown</legend>
+          {(
+            [
+              ["major", "Major"],
+              ["all", "All"],
+              ["study", "Current study"],
+            ] as const
+          ).map(([id, label]) => (
+            <label key={id} className="biblical-atlas__layer">
+              <input
+                type="radio"
+                name="place-vis"
+                checked={placeVisMode === id}
+                onChange={() => onPlaceVisModeChange(id)}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
       </div>
       <div className="biblical-atlas__view-tabs" role="tablist" aria-label="Regional maps">
-        {views.map((v) => (
+        {overviewViews.map((v) => (
           <button
             key={v.id}
             type="button"
@@ -102,9 +141,32 @@ function StaticAtlasMapView({
           </button>
         ))}
       </div>
+      {studyViews.length > 0 && (
+        <div className="biblical-atlas__study-maps">
+          <label className="vf-small vf-muted" htmlFor="atlas-study-select">
+            Detailed study maps
+          </label>
+          <select
+            id="atlas-study-select"
+            className="vf-select"
+            value={studyViews.some((v) => v.id === viewId) ? viewId : ""}
+            onChange={(e) => {
+              if (e.target.value) onViewIdChange(e.target.value);
+            }}
+          >
+            <option value="">Choose…</option>
+            {studyViews.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="biblical-atlas__body">
         <StaticAtlasViewport
           view={view}
+          views={views}
           places={visiblePlaces}
           selectedId={selectedId}
           studyPlaceIds={studyPlaceIds}
@@ -112,7 +174,10 @@ function StaticAtlasMapView({
           searchActive={searchActive}
           labelScale={scale}
           attribution={manifest.attribution}
+          hydroLabels={geoLayers?.hydro ?? null}
+          regionLabels={geoLayers?.regions ?? null}
           onSelect={(id) => onSelectId(id)}
+          onOpenDetailedMap={onViewIdChange}
           onImageError={onImageError}
         />
         <aside className="biblical-atlas__legend" aria-label="Map legend">
@@ -165,6 +230,11 @@ export function BiblicalAtlas({
   const [studyPlaceIds, setStudyPlaceIds] = useState<Set<string>>(new Set());
   const [showNames, setShowNames] = useState(true);
   const [showUncertain, setShowUncertain] = useState(true);
+  const [placeVisMode, setPlaceVisMode] = useState<PlaceVisMode>("major");
+  const [geoLayers, setGeoLayers] = useState<{
+    hydro: FeatureCollection<Geometry>;
+    regions: FeatureCollection<Geometry>;
+  } | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
 
   const displayPoints = searchPoints ?? points;
@@ -183,12 +253,19 @@ export function BiblicalAtlas({
         if (!r.ok) throw new Error(`manifest HTTP ${r.status}`);
         return (await r.json()) as StaticAtlasManifest;
       }),
+      fetch("/map/atlas/hydro-labels.geojson").then((r) =>
+        r.ok ? r.json() : { type: "FeatureCollection", features: [] },
+      ),
+      fetch("/map/atlas/biblical-regions.geojson").then((r) =>
+        r.ok ? r.json() : { type: "FeatureCollection", features: [] },
+      ),
     ])
-      .then(([rows, man]) => {
+      .then(([rows, man, hydro, regions]) => {
         if (cancelled) return;
         if (!placesOverride) setPoints(rows);
         if (!man.views?.length) throw new Error("static atlas manifest has no views");
         setManifest(man);
+        setGeoLayers({ hydro, regions });
         setLoadError(null);
         setBusy(false);
       })
@@ -298,6 +375,9 @@ export function BiblicalAtlas({
         onToggleNames={() => setShowNames((v) => !v)}
         showUncertain={showUncertain}
         onToggleUncertain={() => setShowUncertain((v) => !v)}
+        placeVisMode={placeVisMode}
+        onPlaceVisModeChange={setPlaceVisMode}
+        geoLayers={geoLayers}
         onImageError={() => setMapFailed(true)}
         tabs={tabs}
         app={app}

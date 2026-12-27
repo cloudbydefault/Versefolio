@@ -2160,6 +2160,38 @@
   pointer-events: none;
 }
 
+.static-atlas__geo-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.static-atlas__geo-label {
+  position: absolute;
+  transform: translate(0, -100%);
+  line-height: 1.15;
+  white-space: nowrap;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    -1px -1px 0 var(--color-canvas),
+    1px -1px 0 var(--color-canvas),
+    -1px 1px 0 var(--color-canvas),
+    1px 1px 0 var(--color-canvas);
+}
+
+.static-atlas__geo-label.atlas-map__hydro-label {
+  color: var(--atlas-hydro-label, #3a6280);
+  font-style: italic;
+}
+
+.static-atlas__geo-label.atlas-map__region-label {
+  color: var(--atlas-region-label, #6a5c40);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .static-atlas__markers {
   position: absolute;
   inset: 0;
@@ -2219,22 +2251,56 @@
   pointer-events: none;
 }
 
+.biblical-atlas__place-mode {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.biblical-atlas__place-mode legend {
+  padding: 0;
+  margin-right: var(--space-1);
+}
+
+.biblical-atlas__study-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .static-atlas__disambig {
   position: absolute;
   left: 50%;
   top: 100%;
   transform: translate(-50%, 6px);
   z-index: 5;
-  list-style: none;
   margin: 0;
-  padding: var(--space-1);
-  min-width: 10rem;
-  max-width: 14rem;
+  padding: var(--space-2);
+  min-width: 11rem;
+  max-width: 16rem;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.12));
   pointer-events: auto;
+}
+
+.static-atlas__disambig ul {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  max-height: 10rem;
+  overflow: auto;
+}
+
+.static-atlas__disambig-search {
+  width: 100%;
+  font-size: 12px;
 }
 
 .static-atlas__disambig button {
@@ -2252,6 +2318,11 @@
 
 .static-atlas__disambig button:hover {
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.static-atlas__disambig-map {
+  margin-top: var(--space-2);
+  width: 100%;
 }
 
 .static-atlas__marker-label {

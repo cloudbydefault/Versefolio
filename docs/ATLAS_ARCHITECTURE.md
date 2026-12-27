@@ -2,7 +2,7 @@
 
 ## Decision
 
-Ship a **static regional atlas** for public beta: pre-rendered PNG maps generated from existing Natural Earth GeoJSON, with **HTML marker overlays** positioned by equirectangular percent coordinates. **Viewport zoom** (100–300%, stepped) and scroll/drag pan enlarge a shared image+marker canvas inside a bounded scroll area; marker dots and labels stay fixed screen size. No Leaflet, WebGL, runtime vector engine, or terrain toggle.
+Ship a **static regional atlas** for public beta: pre-rendered PNG maps generated from existing Natural Earth GeoJSON, with **HTML marker overlays** and **HTML geographic labels** (hydrography and regions) positioned by equirectangular percent coordinates. Basemap PNGs omit embedded place names so zoom does not magnify map typography. **Viewport zoom** (100–1000%, stepped) and scroll/drag pan enlarge a shared image+overlay canvas inside a bounded scroll area; markers and labels stay fixed screen size. No Leaflet, WebGL, runtime vector engine, or terrain toggle.
 
 ## Stack
 
@@ -11,17 +11,19 @@ Ship a **static regional atlas** for public beta: pre-rendered PNG maps generate
 | Map images | PNG, built by `scripts/render-static-atlas-maps.py` (Pillow + NE GeoJSON) |
 | Metadata | `public/map/atlas/static/manifest.json` (bounds, width, height, image URL per view) |
 | Marker placement | `latLonToPercent()` — WGS84 to % left/top on the image |
-| Regional tabs | Six views: Biblical World, Israel & Judah, Galilee & Samaria, Egypt & Sinai, Mesopotamia, Asia Minor & Greece |
+| Regional tabs | Six **overview** views plus four **study** maps (Jerusalem & Judea, Sea of Galilee, central Samaria, Jordan Valley & Dead Sea) at NE 10m bounds |
 | Places | `reference.sqlite` via existing Tauri APIs |
 | Resilience | `AtlasErrorBoundary` + `AtlasPlaceListFallback` (searchable place list) |
-| Labels on map | Major places via `label_priority`; all names when searching or selected |
+| Place visibility | **Major** (default), **All**, **Current study** (passage-linked IDs; falls back to major when empty) |
+| Clustering | Screen-space proximity groups at high density; group picker is searchable and can open the best study map |
+| Labels on map | Geographic names from GeoJSON + `layoutScreenLabels`; place names via major/all/study modes and search selection |
 | Themes | Map colors are fixed at build time (conventional atlas palette); chrome uses app CSS tokens |
 
 ## Build
 
 ```bash
 npm run build:map   # clips vectors + renders static PNGs into public/map/atlas/static/
-npm run verify:map  # requires manifest + six PNGs
+npm run verify:map  # manifest + ten PNGs (six overview, four study)
 ```
 
 ## Runtime files

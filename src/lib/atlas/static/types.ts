@@ -5,6 +5,8 @@ export type StaticAtlasBounds = {
   north: number;
 };
 
+export type StaticAtlasTier = "overview" | "study";
+
 export type StaticAtlasView = {
   id: string;
   label: string;
@@ -13,6 +15,7 @@ export type StaticAtlasView = {
   height: number;
   bounds: StaticAtlasBounds;
   projection: "equirectangular";
+  tier?: StaticAtlasTier;
 };
 
 export type StaticAtlasManifest = {
@@ -20,3 +23,5 @@ export type StaticAtlasManifest = {
   views: StaticAtlasView[];
   attribution: string;
 };
+
+export type PlaceVisMode = "major" | "all" | "study";

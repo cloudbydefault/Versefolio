@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0-beta.1-static-atlas-1",
+  "version": "0.4.0-beta.1-static-atlas-2",
   "views": [
     {
       "id": "world",
@@ -13,7 +13,8 @@
         "south": 8,
         "north": 48
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
     },
     {
       "id": "israel",
@@ -27,7 +28,8 @@
         "south": 29.5,
         "north": 33.5
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
     },
     {
       "id": "galilee",
@@ -41,7 +43,8 @@
         "south": 31.8,
         "north": 33.4
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
     },
     {
       "id": "egypt",
@@ -55,7 +58,8 @@
         "south": 22,
         "north": 32
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
     },
     {
       "id": "mesopotamia",
@@ -69,7 +73,8 @@
         "south": 30,
         "north": 38
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
     },
     {
       "id": "anatolia",
@@ -83,7 +88,68 @@
         "south": 34,
         "north": 42
       },
-      "projection": "equirectangular"
+      "projection": "equirectangular",
+      "tier": "overview"
+    },
+    {
+      "id": "jerusalem_judea",
+      "label": "Jerusalem and Judea",
+      "image": "/map/atlas/static/jerusalem_judea.png",
+      "width": 1600,
+      "height": 1599,
+      "bounds": {
+        "west": 35.05,
+        "east": 35.55,
+        "south": 31.55,
+        "north": 32.05
+      },
+      "projection": "equirectangular",
+      "tier": "study"
+    },
+    {
+      "id": "galilee_sea",
+      "label": "Sea of Galilee",
+      "image": "/map/atlas/static/galilee_sea.png",
+      "width": 1600,
+      "height": 1911,
+      "bounds": {
+        "west": 35.42,
+        "east": 35.78,
+        "south": 32.62,
+        "north": 33.05
+      },
+      "projection": "equirectangular",
+      "tier": "study"
+    },
+    {
+      "id": "samaria_central",
+      "label": "Central Samaria",
+      "image": "/map/atlas/static/samaria_central.png",
+      "width": 1600,
+      "height": 2044,
+      "bounds": {
+        "west": 35.12,
+        "east": 35.48,
+        "south": 32.02,
+        "north": 32.48
+      },
+      "projection": "equirectangular",
+      "tier": "study"
+    },
+    {
+      "id": "jordan_valley",
+      "label": "Jordan Valley and Dead Sea",
+      "image": "/map/atlas/static/jordan_valley.png",
+      "width": 1600,
+      "height": 4479,
+      "bounds": {
+        "west": 35.22,
+        "east": 35.72,
+        "south": 31.32,
+        "north": 32.72
+      },
+      "projection": "equirectangular",
+      "tier": "study"
     }
   ],
   "attribution": "Basemap \u00a9 Natural Earth (physical vectors, offline render)"

@@ -21,6 +21,10 @@ required=(
   "$ATLAS/static/egypt.png"
   "$ATLAS/static/mesopotamia.png"
   "$ATLAS/static/anatolia.png"
+  "$ATLAS/static/jerusalem_judea.png"
+  "$ATLAS/static/galilee_sea.png"
+  "$ATLAS/static/samaria_central.png"
+  "$ATLAS/static/jordan_valley.png"
 )
 
 for f in "${required[@]}"; do

@@ -22,12 +22,44 @@ HYDRO_LABEL = (40, 80, 110)
 REGION_LABEL = (90, 75, 55)
 
 STATIC_VIEWS = [
-    {"id": "world", "label": "Biblical World", "lon": (-14, 68), "lat": (8, 48), "detail": "world"},
-    {"id": "israel", "label": "Israel and Judah", "lon": (34, 36.8), "lat": (29.5, 33.5), "detail": "region"},
-    {"id": "galilee", "label": "Galilee and Samaria", "lon": (34.8, 36.2), "lat": (31.8, 33.4), "detail": "region"},
-    {"id": "egypt", "label": "Egypt and Sinai", "lon": (24, 36), "lat": (22, 32), "detail": "region"},
-    {"id": "mesopotamia", "label": "Mesopotamia", "lon": (40, 52), "lat": (30, 38), "detail": "region"},
-    {"id": "anatolia", "label": "Asia Minor and Greece", "lon": (20, 32), "lat": (34, 42), "detail": "region"},
+    {"id": "world", "label": "Biblical World", "lon": (-14, 68), "lat": (8, 48), "detail": "world", "tier": "overview"},
+    {"id": "israel", "label": "Israel and Judah", "lon": (34, 36.8), "lat": (29.5, 33.5), "detail": "region", "tier": "overview"},
+    {"id": "galilee", "label": "Galilee and Samaria", "lon": (34.8, 36.2), "lat": (31.8, 33.4), "detail": "region", "tier": "overview"},
+    {"id": "egypt", "label": "Egypt and Sinai", "lon": (24, 36), "lat": (22, 32), "detail": "region", "tier": "overview"},
+    {"id": "mesopotamia", "label": "Mesopotamia", "lon": (40, 52), "lat": (30, 38), "detail": "region", "tier": "overview"},
+    {"id": "anatolia", "label": "Asia Minor and Greece", "lon": (20, 32), "lat": (34, 42), "detail": "region", "tier": "overview"},
+    {
+        "id": "jerusalem_judea",
+        "label": "Jerusalem and Judea",
+        "lon": (35.05, 35.55),
+        "lat": (31.55, 32.05),
+        "detail": "region",
+        "tier": "study",
+    },
+    {
+        "id": "galilee_sea",
+        "label": "Sea of Galilee",
+        "lon": (35.42, 35.78),
+        "lat": (32.62, 33.05),
+        "detail": "region",
+        "tier": "study",
+    },
+    {
+        "id": "samaria_central",
+        "label": "Central Samaria",
+        "lon": (35.12, 35.48),
+        "lat": (32.02, 32.48),
+        "detail": "region",
+        "tier": "study",
+    },
+    {
+        "id": "jordan_valley",
+        "label": "Jordan Valley and Dead Sea",
+        "lon": (35.22, 35.72),
+        "lat": (31.32, 32.72),
+        "detail": "region",
+        "tier": "study",
+    },
 ]
 
 BASE_WIDTH = 1600
@@ -227,7 +259,6 @@ def render_view(view: dict) -> dict:
     img = Image.new("RGB", (width, height), OCEAN)
     draw = ImageDraw.Draw(img)
     draw_layers(draw, lon_b, lat_b, width, height, view["detail"])
-    draw_labels(draw, lon_b, lat_b, width, height)
 
     OUT.mkdir(parents=True, exist_ok=True)
     png_name = f"{view['id']}.png"
@@ -247,6 +278,7 @@ def render_view(view: dict) -> dict:
             "north": lat_b[1],
         },
         "projection": "equirectangular",
+        "tier": view.get("tier", "overview"),
     }
 
 
@@ -254,6 +286,7 @@ def verify_geography(entries: list[dict]) -> None:
     checks = [
         ("world", 31.7683, 35.2137, "Jerusalem"),
         ("israel", 31.7683, 35.2137, "Jerusalem"),
+        ("jerusalem_judea", 31.7683, 35.2137, "Jerusalem study"),
         ("mesopotamia", 32.54, 44.42, "Babylon"),
         ("egypt", 30.04, 31.24, "Cairo"),
     ]
@@ -273,7 +306,7 @@ def main() -> int:
     entries = [render_view(v) for v in STATIC_VIEWS]
     verify_geography(entries)
     manifest = {
-        "version": "0.4.0-beta.1-static-atlas-1",
+        "version": "0.4.0-beta.1-static-atlas-2",
         "views": entries,
         "attribution": "Basemap © Natural Earth (physical vectors, offline render)",
     }
