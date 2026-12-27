@@ -2141,8 +2141,12 @@
   user-select: none;
 }
 
-.static-atlas__stage {
+.static-atlas__scrollpad {
   position: relative;
+}
+
+.static-atlas__stage {
+  position: absolute;
   background: #4a90c4;
 }
 

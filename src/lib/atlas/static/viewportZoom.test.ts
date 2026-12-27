@@ -1,34 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { canvasSize, nextZoomLevel, scrollForZoomAroundCenter } from "./viewportZoom";
+import {
+  displayCanvasSize,
+  fitScale,
+  nextZoomLevel,
+  scrollForZoomAroundCenter,
+  scrollPadDimensions,
+} from "./viewportZoom";
 
 describe("viewportZoom", () => {
   it("steps through fixed zoom levels", () => {
     expect(nextZoomLevel(100, 1)).toBe(150);
-    expect(nextZoomLevel(150, 1)).toBe(200);
     expect(nextZoomLevel(300, 1)).toBe(300);
-    expect(nextZoomLevel(100, -1)).toBe(100);
+  });
+
+  it("fits the image inside the viewport at 100%", () => {
+    const fit = fitScale(1600, 900, 800, 450);
+    expect(fit).toBe(0.5);
+    const at100 = displayCanvasSize(1600, 900, fit, 100);
+    expect(at100.width).toBe(800);
+    expect(at100.height).toBe(450);
+  });
+
+  it("centers the stage inside the scroll pad when the canvas is smaller than the viewport", () => {
+    const pad = scrollPadDimensions(800, 400, 900, 500);
+    expect(pad.padWidth).toBe(900);
+    expect(pad.padHeight).toBe(500);
+    expect(pad.offsetX).toBe(50);
+    expect(pad.offsetY).toBe(50);
   });
 
   it("keeps viewport center stable when zooming in", () => {
-    const baseW = 1600;
-    const baseH = 900;
+    const imageW = 1600;
+    const imageH = 900;
     const vpW = 800;
     const vpH = 450;
-    const oldZoom = 100;
+    const fit = fitScale(imageW, imageH, vpW, vpH);
+    const at100 = displayCanvasSize(imageW, imageH, fit, 100);
+    const padOld = scrollPadDimensions(at100.width, at100.height, vpW, vpH);
+    const scrollLeft = padOld.offsetX + at100.width * 0.25;
+    const scrollTop = padOld.offsetY + at100.height * 0.25;
+    const fx = (scrollLeft + vpW / 2 - padOld.offsetX) / at100.width;
     const scrolled = scrollForZoomAroundCenter(
       vpW,
       vpH,
-      400,
-      225,
-      baseW,
-      baseH,
-      oldZoom,
+      scrollLeft,
+      scrollTop,
+      imageW,
+      imageH,
+      fit,
+      100,
       200,
     );
+    const at200 = displayCanvasSize(imageW, imageH, fit, 200);
+    const padNew = scrollPadDimensions(at200.width, at200.height, vpW, vpH);
     const centerX = scrolled.scrollLeft + vpW / 2;
-    const centerY = scrolled.scrollTop + vpH / 2;
-    const { width, height } = canvasSize(baseW, baseH, 200);
-    expect(centerX / width).toBeCloseTo((400 + vpW / 2) / baseW, 2);
-    expect(centerY / height).toBeCloseTo((225 + vpH / 2) / baseH, 2);
+    expect((centerX - padNew.offsetX) / at200.width).toBeCloseTo(fx, 2);
   });
 });

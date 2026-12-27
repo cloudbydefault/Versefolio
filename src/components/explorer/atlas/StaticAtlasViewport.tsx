@@ -5,9 +5,13 @@ import { latLonToPercent } from "../../../lib/atlas/static/projection";
 import {
   ATLAS_ZOOM_LEVELS,
   type AtlasZoomLevel,
-  canvasSize,
+  displayCanvasSize,
+  fitScale,
   nextZoomLevel,
+  overviewScroll,
   scrollForZoomAroundCenter,
+  scrollPadDimensions,
+  scrollToMarkerOnMap,
 } from "../../../lib/atlas/static/viewportZoom";
 import type { StaticAtlasView } from "../../../lib/atlas/static/types";
 import type { ReferencePlaceMapPoint } from "../../../types";
@@ -40,41 +44,47 @@ export function StaticAtlasViewport({
     null,
   );
   const [dragging, setDragging] = useState(false);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const pendingScrollRef = useRef<{ scrollLeft: number; scrollTop: number } | null>(null);
-
   const stacks = useMemo(() => stackPlaceMarkers(places), [places]);
-  const { width: canvasW, height: canvasH } = canvasSize(view.width, view.height, zoom);
+
+  const fit = useMemo(() => {
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) return 0;
+    return fitScale(view.width, view.height, viewportSize.width, viewportSize.height);
+  }, [view.height, view.width, viewportSize.height, viewportSize.width]);
+
+  const canvas = useMemo(() => {
+    if (fit <= 0) return { width: 0, height: 0 };
+    return displayCanvasSize(view.width, view.height, fit, zoom);
+  }, [fit, view.height, view.width, zoom]);
+
+  const pad = useMemo(
+    () => scrollPadDimensions(canvas.width, canvas.height, viewportSize.width, viewportSize.height),
+    [canvas.height, canvas.width, viewportSize.height, viewportSize.width],
+  );
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+    });
+    ro.observe(el);
+    setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+
+  const applyOverview = useCallback(() => {
+    pendingScrollRef.current = overviewScroll();
+  }, []);
 
   useEffect(() => {
     setZoom(100);
     setDisambig(null);
-    const vp = viewportRef.current;
-    if (vp) {
-      vp.scrollLeft = 0;
-      vp.scrollTop = 0;
-    }
-  }, [view.id]);
-
-  const applyZoom = useCallback(
-    (newZoom: AtlasZoomLevel) => {
-      const vp = viewportRef.current;
-      if (!vp || newZoom === zoom) return;
-      pendingScrollRef.current = scrollForZoomAroundCenter(
-        vp.clientWidth,
-        vp.clientHeight,
-        vp.scrollLeft,
-        vp.scrollTop,
-        view.width,
-        view.height,
-        zoom,
-        newZoom,
-      );
-      setZoom(newZoom);
-    },
-    [view.height, view.width, zoom],
-  );
+    applyOverview();
+  }, [view.id, applyOverview]);
 
   useLayoutEffect(() => {
     const vp = viewportRef.current;
@@ -83,17 +93,55 @@ export function StaticAtlasViewport({
     vp.scrollLeft = pending.scrollLeft;
     vp.scrollTop = pending.scrollTop;
     pendingScrollRef.current = null;
-  }, [zoom, canvasW, canvasH]);
+  }, [zoom, canvas.width, canvas.height, pad.padWidth, pad.padHeight, view.id, viewportSize.width]);
+
+  const applyZoom = useCallback(
+    (newZoom: AtlasZoomLevel) => {
+      const vp = viewportRef.current;
+      if (!vp || newZoom === zoom || viewportSize.width <= 0) return;
+      pendingScrollRef.current = scrollForZoomAroundCenter(
+        vp.clientWidth,
+        vp.clientHeight,
+        vp.scrollLeft,
+        vp.scrollTop,
+        view.width,
+        view.height,
+        fit,
+        zoom,
+        newZoom,
+      );
+      setZoom(newZoom);
+    },
+    [fit, view.height, view.width, viewportSize.width, zoom],
+  );
 
   const resetView = () => {
     setZoom(100);
     setDisambig(null);
-    const vp = viewportRef.current;
-    if (vp) {
-      vp.scrollLeft = 0;
-      vp.scrollTop = 0;
-    }
+    applyOverview();
   };
+
+  useEffect(() => {
+    if (!searchActive || !selectedId || viewportSize.width <= 0) return;
+    const place = places.find((p) => p.id === selectedId);
+    if (!place) return;
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const { leftPct, topPct } = latLonToPercent(place.latitude, place.longitude, view.bounds);
+    pendingScrollRef.current = scrollToMarkerOnMap(
+      vp.clientWidth,
+      vp.clientHeight,
+      view.width,
+      view.height,
+      fit,
+      zoom,
+      leftPct,
+      topPct,
+    );
+    vp.scrollLeft = pendingScrollRef.current.scrollLeft;
+    vp.scrollTop = pendingScrollRef.current.scrollTop;
+    pendingScrollRef.current = null;
+  }, [searchActive, selectedId, places, view.bounds, view.width, view.height, fit, zoom, viewportSize.width]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -164,117 +212,134 @@ export function StaticAtlasViewport({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        <div className="static-atlas__stage" style={{ width: canvasW, height: canvasH }}>
-          <img
-            className="static-atlas__image"
-            src={view.image}
-            width={canvasW}
-            height={canvasH}
-            draggable={false}
-            alt={`${view.label} map`}
-            onError={onImageError}
-          />
-          <div className="static-atlas__markers" aria-label="Biblical place markers">
-            {stacks.map((stack) => {
-              const { leftPct, topPct } = latLonToPercent(
-                stack.latitude,
-                stack.longitude,
-                view.bounds,
-              );
-              const representative =
-                stack.places.find((p) => p.id === selectedId) ?? stack.places[0]!;
-              const uncertain =
-                representative.confidence != null && representative.confidence < 0.5;
-              const isFocus = stack.places.some((p) => p.id === selectedId);
-              const isStudy = stack.places.some((p) => studyPlaceIds.has(p.id));
-              const isSearchHit = searchActive;
-              const showName =
-                showNames &&
-                stack.places.length === 1 &&
-                (isFocus ||
-                  isStudy ||
-                  stack.places.some((p) =>
-                    placeLabelEligible(p, labelScale, {
-                      selectedId,
-                      hoveredId: null,
-                      searchActive,
-                      studyIds: studyPlaceIds,
-                    }),
-                  ));
-              const multi = stack.places.length > 1;
-              return (
-                <div
-                  key={stack.key}
-                  className="static-atlas__marker-wrap"
-                  style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                >
-                  <button
-                    type="button"
-                    className={[
-                      "static-atlas__marker",
-                      isFocus ? "static-atlas__marker--focus" : "",
-                      isSearchHit ? "static-atlas__marker--search" : "",
-                      uncertain ? "static-atlas__marker--uncertain" : "",
-                      isStudy ? "static-atlas__marker--study" : "",
-                      multi ? "static-atlas__marker--stack" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    title={
-                      multi
-                        ? `${stack.places.length} places`
-                        : representative.display_name
-                    }
-                    aria-label={
-                      multi
-                        ? `${stack.places.length} places at this location`
-                        : representative.display_name
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleStackClick(stack);
-                    }}
+        <div
+          className="static-atlas__scrollpad"
+          style={{ width: pad.padWidth, height: pad.padHeight }}
+        >
+          <div
+            className="static-atlas__stage"
+            style={{
+              left: pad.offsetX,
+              top: pad.offsetY,
+              width: canvas.width,
+              height: canvas.height,
+            }}
+          >
+            <img
+              className="static-atlas__image"
+              src={view.image}
+              width={canvas.width}
+              height={canvas.height}
+              draggable={false}
+              alt={`${view.label} map`}
+              onError={onImageError}
+            />
+            <div className="static-atlas__markers" aria-label="Biblical place markers">
+              {stacks.map((stack) => {
+                const { leftPct, topPct } = latLonToPercent(
+                  stack.latitude,
+                  stack.longitude,
+                  view.bounds,
+                );
+                const representative =
+                  stack.places.find((p) => p.id === selectedId) ?? stack.places[0]!;
+                const uncertain =
+                  representative.confidence != null && representative.confidence < 0.5;
+                const isFocus = stack.places.some((p) => p.id === selectedId);
+                const isStudy = stack.places.some((p) => studyPlaceIds.has(p.id));
+                const isSearchHit = searchActive;
+                const showName =
+                  showNames &&
+                  stack.places.length === 1 &&
+                  (isFocus ||
+                    isStudy ||
+                    stack.places.some((p) =>
+                      placeLabelEligible(p, labelScale, {
+                        selectedId,
+                        hoveredId: null,
+                        searchActive,
+                        studyIds: studyPlaceIds,
+                      }),
+                    ));
+                const multi = stack.places.length > 1;
+                return (
+                  <div
+                    key={stack.key}
+                    className="static-atlas__marker-wrap"
+                    style={{ left: `${leftPct}%`, top: `${topPct}%` }}
                   >
-                    {multi && (
-                      <span className="static-atlas__marker-count" aria-hidden>
-                        {stack.places.length}
-                      </span>
-                    )}
-                    {showName && (
-                      <span className="static-atlas__marker-label">
-                        {representative.display_name}
-                      </span>
-                    )}
-                  </button>
-                  {disambig?.key === stack.key && (
-                    <ul
-                      className="static-atlas__disambig"
-                      role="listbox"
-                      aria-label="Select place"
+                    <button
+                      type="button"
+                      className={[
+                        "static-atlas__marker",
+                        isFocus ? "static-atlas__marker--focus" : "",
+                        isSearchHit ? "static-atlas__marker--search" : "",
+                        uncertain ? "static-atlas__marker--uncertain" : "",
+                        isStudy ? "static-atlas__marker--study" : "",
+                        multi ? "static-atlas__marker--stack" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      title={
+                        multi
+                          ? `${stack.places.length} places`
+                          : representative.display_name
+                      }
+                      aria-label={
+                        multi
+                          ? `${stack.places.length} places at this location`
+                          : representative.display_name
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStackClick(stack);
+                      }}
                     >
-                      {disambig.places.map((p) => (
-                        <li key={p.id}>
+                      {multi && (
+                        <span className="static-atlas__marker-count" aria-hidden>
+                          {stack.places.length}
+                        </span>
+                      )}
+                      {showName && (
+                        <span className="static-atlas__marker-label">
+                          {representative.display_name}
+                        </span>
+                      )}
+                    </button>
+                    {disambig?.key === stack.key && (
+                      <ul
+                        className="static-atlas__disambig"
+                        role="listbox"
+                        aria-label="Select place"
+                      >
+                        {disambig.places.map((p) => (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDisambig(null);
+                                onSelect(p.id);
+                              }}
+                            >
+                              {p.display_name}
+                            </button>
+                          </li>
+                        ))}
+                        <li>
                           <button
                             type="button"
-                            onClick={() => {
-                              setDisambig(null);
-                              onSelect(p.id);
-                            }}
+                            className="vf-muted"
+                            onClick={() => setDisambig(null)}
                           >
-                            {p.display_name}
+                            Cancel
                           </button>
                         </li>
-                      ))}
-                      <li>
-                        <button type="button" className="vf-muted" onClick={() => setDisambig(null)}>
-                          Cancel
-                        </button>
-                      </li>
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
