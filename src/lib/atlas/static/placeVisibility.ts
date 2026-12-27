@@ -1,6 +1,6 @@
 import { placeLabelEligible } from "../labels";
 import type { ReferencePlaceMapPoint } from "../../../types";
-import type { PlaceVisMode } from "./types";
+import type { PlaceOverlayMode, PlaceVisMode } from "./types";
 
 export function filterPlacesForVisibility(
   places: ReferencePlaceMapPoint[],
@@ -38,4 +38,25 @@ export function filterPlacesForVisibility(
     }),
   );
   return keepSelected(major);
+}
+
+export function filterPlacesForOverlay(
+  places: ReferencePlaceMapPoint[],
+  mode: PlaceOverlayMode,
+  opts: {
+    selectedIds: Set<string>;
+    labelScale: number;
+  },
+): ReferencePlaceMapPoint[] {
+  if (mode === "none") return [];
+  const pool = places.filter((p) => !opts.selectedIds.has(p.id));
+  if (mode === "all") return pool;
+  return pool.filter((p) =>
+    placeLabelEligible(p, opts.labelScale, {
+      selectedId: null,
+      hoveredId: null,
+      searchActive: false,
+      studyIds: new Set(),
+    }),
+  );
 }

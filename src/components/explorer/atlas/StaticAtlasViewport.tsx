@@ -1,6 +1,7 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { placeLabelEligible } from "../../../lib/atlas/labels";
+import { atlasPlaceListLabel } from "../../../lib/atlas/static/atlasPlaceSubtitle";
+import { computeSelectionFit } from "../../../lib/atlas/static/atlasSelectionNav";
 import { buildGeoMapLabels } from "../../../lib/atlas/static/geoMapLabels";
 import { latLonToPercent } from "../../../lib/atlas/static/projection";
 import { pickViewForPlaces } from "../../../lib/atlas/static/pickView";
@@ -17,7 +18,6 @@ import {
   overviewScroll,
   scrollForZoomAroundCenter,
   scrollPadDimensions,
-  scrollToMarkerOnMap,
   resolveViewportDimensions,
 } from "../../../lib/atlas/static/viewportZoom";
 import type { StaticAtlasView } from "../../../lib/atlas/static/types";
@@ -27,31 +27,35 @@ export function StaticAtlasViewport({
   view,
   views,
   places,
-  selectedId,
-  studyPlaceIds,
+  selectedIds,
+  activeId,
+  selectedPlaces,
+  selectionRevision,
+  fitRevision,
   showNames,
-  searchActive,
-  labelScale,
   attribution,
   hydroLabels,
   regionLabels,
-  onSelect,
+  onActivate,
   onOpenDetailedMap,
+  onFitSelection,
   onImageError,
 }: {
   view: StaticAtlasView;
   views: StaticAtlasView[];
   places: ReferencePlaceMapPoint[];
-  selectedId: string | null;
-  studyPlaceIds: Set<string>;
+  selectedIds: Set<string>;
+  activeId: string | null;
+  selectedPlaces: ReferencePlaceMapPoint[];
+  selectionRevision: number;
+  fitRevision: number;
   showNames: boolean;
-  searchActive: boolean;
-  labelScale: number;
   attribution: string;
   hydroLabels: FeatureCollection<Geometry> | null;
   regionLabels: FeatureCollection<Geometry> | null;
-  onSelect: (id: string) => void;
+  onActivate: (id: string) => void;
   onOpenDetailedMap: (viewId: string) => void;
+  onFitSelection: () => void;
   onImageError: () => void;
 }) {
   const [zoom, setZoom] = useState<AtlasZoomLevel>(100);
@@ -126,11 +130,9 @@ export function StaticAtlasViewport({
   }, []);
 
   useEffect(() => {
-    setZoom(100);
     setDisambig(null);
     setGroupFilter("");
-    applyOverview();
-  }, [view.id, applyOverview]);
+  }, [view.id]);
 
   useLayoutEffect(() => {
     const vp = viewportRef.current;
@@ -168,26 +170,27 @@ export function StaticAtlasViewport({
   };
 
   useEffect(() => {
-    if (!searchActive || !selectedId || viewportSize.width <= 0) return;
-    const place = places.find((p) => p.id === selectedId);
-    if (!place) return;
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const { leftPct, topPct } = latLonToPercent(place.latitude, place.longitude, view.bounds);
-    pendingScrollRef.current = scrollToMarkerOnMap(
-      vp.clientWidth,
-      vp.clientHeight,
-      view.width,
-      view.height,
-      fit,
-      zoom,
-      leftPct,
-      topPct,
+    if (selectedPlaces.length === 0 || viewportSize.width <= 0 || fit <= 0) return;
+    const layout = computeSelectionFit(
+      selectedPlaces,
+      view,
+      viewportSize.width,
+      viewportSize.height,
     );
-    vp.scrollLeft = pendingScrollRef.current.scrollLeft;
-    vp.scrollTop = pendingScrollRef.current.scrollTop;
-    pendingScrollRef.current = null;
-  }, [searchActive, selectedId, places, view.bounds, view.width, view.height, fit, zoom, viewportSize.width]);
+    setZoom(layout.zoom);
+    pendingScrollRef.current = {
+      scrollLeft: layout.scrollLeft,
+      scrollTop: layout.scrollTop,
+    };
+  }, [
+    selectionRevision,
+    fitRevision,
+    selectedPlaces,
+    view,
+    viewportSize.width,
+    viewportSize.height,
+    fit,
+  ]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -216,13 +219,22 @@ export function StaticAtlasViewport({
   };
 
   const handleStackClick = (stack: (typeof stacks)[0]) => {
+    const inSelection = stack.places.filter((p) => selectedIds.has(p.id));
     if (stack.places.length === 1) {
       setDisambig(null);
-      onSelect(stack.places[0]!.id);
+      onActivate(stack.places[0]!.id);
       return;
     }
-    setGroupFilter("");
-    setDisambig({ key: stack.key, places: stack.places });
+    if (inSelection.length === 1) {
+      setDisambig(null);
+      onActivate(inSelection[0]!.id);
+      return;
+    }
+    if (inSelection.length > 1) {
+      setGroupFilter("");
+      setDisambig({ key: stack.key, places: inSelection });
+      return;
+    }
   };
 
   const detailedMapForGroup = disambig
@@ -255,6 +267,14 @@ export function StaticAtlasViewport({
           disabled={zoom === ATLAS_ZOOM_LEVELS[ATLAS_ZOOM_LEVELS.length - 1]}
         >
           Zoom in
+        </button>
+        <button
+          type="button"
+          className="vf-btn vf-btn--ghost vf-btn--sm"
+          onClick={onFitSelection}
+          disabled={selectedPlaces.length === 0}
+        >
+          Fit selection
         </button>
         <button type="button" className="vf-btn vf-btn--ghost vf-btn--sm" onClick={resetView}>
           Reset view
@@ -313,26 +333,22 @@ export function StaticAtlasViewport({
                   view.bounds,
                 );
                 const representative =
-                  stack.places.find((p) => p.id === selectedId) ?? stack.places[0]!;
+                  stack.places.find((p) => p.id === activeId) ??
+                  stack.places.find((p) => selectedIds.has(p.id)) ??
+                  stack.places[0]!;
                 const uncertain =
                   representative.confidence != null && representative.confidence < 0.5;
-                const isFocus = stack.places.some((p) => p.id === selectedId);
-                const isStudy = stack.places.some((p) => studyPlaceIds.has(p.id));
-                const isSearchHit = searchActive;
+                const isSelected = stack.places.some((p) => selectedIds.has(p.id));
+                const isFocus = stack.places.some((p) => p.id === activeId);
+                const isOverlayOnly = isSelected
+                  ? false
+                  : stack.places.every((p) => !selectedIds.has(p.id));
                 const showName =
                   showNames &&
-                  stack.places.length === 1 &&
-                  (isFocus ||
-                    isStudy ||
-                    stack.places.some((p) =>
-                      placeLabelEligible(p, labelScale, {
-                        selectedId,
-                        hoveredId: null,
-                        searchActive,
-                        studyIds: studyPlaceIds,
-                      }),
-                    ));
+                  (isSelected || stack.places.length === 1) &&
+                  (isSelected || stack.places.length === 1);
                 const multi = stack.places.length > 1;
+                const labelInfo = atlasPlaceListLabel(representative);
                 return (
                   <div
                     key={stack.key}
@@ -344,9 +360,9 @@ export function StaticAtlasViewport({
                       className={[
                         "static-atlas__marker",
                         isFocus ? "static-atlas__marker--focus" : "",
-                        isSearchHit ? "static-atlas__marker--search" : "",
+                        isSelected ? "static-atlas__marker--search" : "",
                         uncertain ? "static-atlas__marker--uncertain" : "",
-                        isStudy ? "static-atlas__marker--study" : "",
+                        isOverlayOnly ? "static-atlas__marker--overlay" : "",
                         multi ? "static-atlas__marker--stack" : "",
                       ]
                         .filter(Boolean)
@@ -373,7 +389,12 @@ export function StaticAtlasViewport({
                       )}
                       {showName && (
                         <span className="static-atlas__marker-label">
-                          {representative.display_name}
+                          <span className="static-atlas__marker-label-title">{labelInfo.title}</span>
+                          {labelInfo.subtitle && isSelected && (
+                            <span className="static-atlas__marker-label-sub vf-small vf-muted">
+                              {labelInfo.subtitle}
+                            </span>
+                          )}
                         </span>
                       )}
                     </button>
@@ -393,10 +414,10 @@ export function StaticAtlasViewport({
                                 type="button"
                                 onClick={() => {
                                   setDisambig(null);
-                                  onSelect(p.id);
+                                  onActivate(p.id);
                                 }}
                               >
-                                {p.display_name}
+                                {atlasPlaceListLabel(p).title}
                               </button>
                             </li>
                           ))}

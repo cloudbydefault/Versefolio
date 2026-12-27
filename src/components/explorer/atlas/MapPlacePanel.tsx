@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
+import { isSymbolicRomeBabylon } from "../../../lib/atlas/static/atlasPlaceSubtitle";
 import type { ReferencePlaceDetail } from "../../../types";
 import type { ResearchTabsApi } from "../../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../../hooks/useVersefolioApp";
@@ -42,6 +43,18 @@ export function MapPlacePanel({
         </Button>
       </header>
       {detail.place_type && <p className="vf-muted vf-small">{detail.place_type}</p>}
+      {detail.latitude != null &&
+        detail.longitude != null &&
+        isSymbolicRomeBabylon({
+          display_name: detail.display_name,
+          latitude: detail.latitude,
+          longitude: detail.longitude,
+        }) && (
+          <p className="vf-small biblical-atlas__disambig-note" role="note">
+            This OpenBible row is geocoded near Rome (symbolic “Babylon” in some New Testament
+            passages), not the historical city in Mesopotamia.
+          </p>
+        )}
       {detail.aliases.length > 0 && (
         <p className="vf-small">
           Also: {detail.aliases.slice(0, 6).join(", ")}

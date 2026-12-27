@@ -25,3 +25,6 @@ export type StaticAtlasManifest = {
 };
 
 export type PlaceVisMode = "major" | "all" | "study";
+
+/** Optional reference markers on the map (selection is always shown). */
+export type PlaceOverlayMode = "none" | "major" | "all";

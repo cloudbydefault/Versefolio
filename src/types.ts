@@ -156,6 +156,8 @@ export interface ReferencePlaceMapPoint {
   label_priority: number;
   coord_precision?: string | null;
   location_group_key: string;
+  place_type?: string | null;
+  description?: string | null;
 }
 
 export interface ReferenceHistoricalPeriod {

@@ -14,9 +14,10 @@ Ship a **static regional atlas** for public beta: pre-rendered PNG maps generate
 | Regional tabs | Six **overview** views plus four **study** maps (Jerusalem & Judea, Sea of Galilee, central Samaria, Jordan Valley & Dead Sea) at NE 10m bounds |
 | Places | `reference.sqlite` via existing Tauri APIs |
 | Resilience | `AtlasErrorBoundary` + `AtlasPlaceListFallback` (searchable place list) |
-| Place visibility | **Major** (default), **All**, **Current study** (passage-linked IDs; falls back to major when empty) |
-| Clustering | Screen-space proximity groups at high density; group picker is searchable and can open the best study map |
-| Labels on map | Geographic names from GeoJSON + `layoutScreenLabels`; place names via major/all/study modes and search selection |
+| Workspace | Left: searchable, filterable place list with multi-select. Right: map shows **selected** places by default |
+| Map navigation | Selection picks the smallest fitting regional map, contextual zoom, and fit-to-bounds; manual pan/zoom until selection or **Fit selection** / **Reset** |
+| Reference overlay | Optional **Major** or **All** context markers (off by default) |
+| Disambiguation | Subtitles in the list (type, source, description); OpenBible “Babylon *n*” near Rome labeled separately from Mesopotamian Babylon |
 | Themes | Map colors are fixed at build time (conventional atlas palette); chrome uses app CSS tokens |
 
 ## Build

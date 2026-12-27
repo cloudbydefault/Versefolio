@@ -534,6 +534,8 @@ fn map_point_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReferencePlac
     let source_dataset: String = row.get(5)?;
     let scripture_ref_count: u32 = row.get(6)?;
     let coord_precision: Option<String> = row.get(7)?;
+    let place_type: Option<String> = row.get(8)?;
+    let description: Option<String> = row.get(9)?;
     Ok(ReferencePlaceMapPoint {
         id,
         display_name: display_name.clone(),
@@ -545,12 +547,15 @@ fn map_point_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReferencePlac
         label_priority: label_priority(&display_name, scripture_ref_count),
         coord_precision,
         location_group_key: location_group_key(latitude, longitude),
+        place_type,
+        description,
     })
 }
 
 const PLACES_MAP_SQL: &str = "
     SELECT p.id, p.display_name, p.latitude, p.longitude, p.confidence,
-           p.source_dataset, COALESCE(ref.cnt, 0), p.coord_precision
+           p.source_dataset, COALESCE(ref.cnt, 0), p.coord_precision,
+           p.place_type, substr(COALESCE(p.description, ''), 1, 200)
     FROM biblical_places p
     LEFT JOIN (
         SELECT entity_id, COUNT(*) AS cnt FROM scripture_entity_refs
@@ -560,7 +565,7 @@ const PLACES_MAP_SQL: &str = "
 ";
 
 pub fn places_with_coordinates(conn: &Connection, limit: u32) -> AppResult<Vec<ReferencePlaceMapPoint>> {
-    let lim = limit.max(1).min(2000) as i64;
+    let lim = limit.max(1).min(4000) as i64;
     let sql = format!("{PLACES_MAP_SQL} ORDER BY p.name_sort LIMIT ?1");
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params![lim], map_point_from_row)?;
@@ -572,7 +577,7 @@ pub fn places_map_search(conn: &Connection, query: &str, limit: u32) -> AppResul
     if q.is_empty() {
         return Ok(vec![]);
     }
-    let lim = limit.max(1).min(80) as i64;
+    let lim = limit.max(1).min(200) as i64;
     let like = format!("%{}%", q.to_lowercase());
     let sql = format!(
         "{PLACES_MAP_SQL}

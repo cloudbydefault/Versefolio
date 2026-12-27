@@ -523,6 +523,8 @@ pub struct ReferencePlaceMapPoint {
     pub label_priority: u32,
     pub coord_precision: Option<String>,
     pub location_group_key: String,
+    pub place_type: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
