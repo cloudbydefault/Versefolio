@@ -512,6 +512,7 @@ fn map_event_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReferenceEventDeta
         chronology_model: row.get(10)?,
         predecessor_title: row.get(11)?,
         part_of_title: row.get(12)?,
+        scripture_refs: vec![],
     })
 }
 
@@ -746,28 +747,61 @@ pub fn timeline_periods(conn: &Connection) -> AppResult<Vec<ReferenceHistoricalP
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+pub fn timeline_events_total(conn: &Connection) -> AppResult<i64> {
+    conn.query_row("SELECT COUNT(*) FROM biblical_events", [], |r| r.get(0))
+        .map_err(Into::into)
+}
+
+pub fn timeline_period_counts(conn: &Connection) -> AppResult<Vec<(String, i64)>> {
+    let mut stmt = conn.prepare(
+        "SELECT period_id, COUNT(*) AS n FROM biblical_events
+         WHERE period_id IS NOT NULL AND period_id != ''
+         GROUP BY period_id",
+    )?;
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 pub fn timeline_events(
     conn: &Connection,
     limit: u32,
     narrative: bool,
+    period_id: Option<&str>,
+    query: Option<&str>,
 ) -> AppResult<Vec<ReferenceEventDetail>> {
-    let lim = limit.max(1).min(500) as i64;
-    let sql = if narrative {
-        format!(
-            "{EVENT_SELECT} FROM biblical_events
-             WHERE sort_key IS NOT NULL
-             ORDER BY sort_key, title_sort
-             LIMIT ?1"
-        )
+    use rusqlite::types::Value;
+    let lim = limit.max(1).min(800) as i64;
+    let narrative_cond = if narrative {
+        "sort_key IS NOT NULL"
     } else {
-        format!(
-            "{EVENT_SELECT} FROM biblical_events
-             WHERE start_year IS NOT NULL
-             ORDER BY start_year, title_sort
-             LIMIT ?1"
-        )
+        "start_year IS NOT NULL"
     };
+    let mut sql = format!("{EVENT_SELECT} FROM biblical_events WHERE {narrative_cond}");
+    let mut binds: Vec<Value> = Vec::new();
+    if let Some(pid) = period_id.map(str::trim).filter(|s| !s.is_empty()) {
+        sql.push_str(" AND period_id = ?");
+        binds.push(Value::Text(pid.to_string()));
+    }
+    if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+        let like = format!("%{}%", q.to_lowercase());
+        sql.push_str(
+            " AND (LOWER(title) LIKE ? OR LOWER(COALESCE(predecessor_title,'')) LIKE ? OR LOWER(COALESCE(part_of_title,'')) LIKE ?)",
+        );
+        binds.push(like.clone().into());
+        binds.push(like.clone().into());
+        binds.push(like.into());
+    }
+    sql.push_str(if narrative {
+        " ORDER BY sort_key, title_sort LIMIT ?"
+    } else {
+        " ORDER BY start_year, title_sort LIMIT ?"
+    });
+    binds.push(lim.into());
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params![lim], map_event_row)?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    let rows = stmt.query_map(rusqlite::params_from_iter(binds.iter()), map_event_row)?;
+    let mut events: Vec<ReferenceEventDetail> = rows.collect::<Result<Vec<_>, _>>()?;
+    for ev in &mut events {
+        ev.scripture_refs = scripture_refs_for_entity(conn, "event", &ev.id, 4)?;
+    }
+    Ok(events)
 }

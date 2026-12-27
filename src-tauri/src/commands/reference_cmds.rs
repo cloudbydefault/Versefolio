@@ -7,11 +7,11 @@ use crate::reference_data::queries::{
     browse_entities, cross_references_from_verse, cross_references_to_verse, entities_at_verse,
     places_map_search,
     event_detail, person_detail, place_detail, places_with_coordinates, reference_search,
-    timeline_events, timeline_periods,
+    timeline_events, timeline_events_total, timeline_period_counts, timeline_periods,
 };
 use crate::models::{
     ReferenceEventDetail, ReferenceHistoricalPeriod, ReferencePersonDetail, ReferencePlaceDetail,
-    ReferencePlaceMapPoint,
+    ReferencePlaceMapPoint, TimelinePeriodCount,
 };
 use crate::state::AppState;
 use tauri::State;
@@ -184,18 +184,53 @@ pub fn reference_timeline_periods(
 }
 
 #[tauri::command]
+pub fn reference_timeline_period_counts(
+    state: State<'_, AppState>,
+) -> Result<Vec<TimelinePeriodCount>, String> {
+    let reference = state.reference.lock().unwrap();
+    timeline_period_counts(&reference)
+        .map(|rows| {
+            rows.into_iter()
+                .map(|(period_id, count)| TimelinePeriodCount {
+                    period_id,
+                    count: count.max(0) as u64,
+                })
+                .collect()
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct TimelineEventsMeta {
+    pub total_in_corpus: u64,
+}
+
+#[tauri::command]
 pub fn reference_timeline_events(
     limit: Option<u32>,
     narrative: Option<bool>,
+    period_id: Option<String>,
+    query: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ReferenceEventDetail>, String> {
     let reference = state.reference.lock().unwrap();
     timeline_events(
         &reference,
-        limit.unwrap_or(200),
+        limit.unwrap_or(400),
         narrative.unwrap_or(true),
+        period_id.as_deref(),
+        query.as_deref(),
     )
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reference_timeline_events_meta(state: State<'_, AppState>) -> Result<TimelineEventsMeta, String> {
+    let reference = state.reference.lock().unwrap();
+    let total = timeline_events_total(&reference).map_err(|e| e.to_string())?;
+    Ok(TimelineEventsMeta {
+        total_in_corpus: total.max(0) as u64,
+    })
 }
 
 #[tauri::command]

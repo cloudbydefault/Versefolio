@@ -2728,6 +2728,18 @@
   border-bottom: none;
 }
 
+.biblical-timeline__when--scripture {
+  font-size: 12px;
+  max-width: 9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.biblical-timeline__refs {
+  display: block;
+}
+
 .biblical-timeline__when {
   font-size: 13px;
   font-variant-numeric: tabular-nums;

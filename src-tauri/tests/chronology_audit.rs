@@ -64,6 +64,34 @@ fn theographic_anchor_years_after_build() {
     assert!(dated > total / 2);
     assert!(with_sort > total / 2);
 
+    let with_period: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM biblical_events WHERE period_id IS NOT NULL AND period_id != ''",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        with_period, total,
+        "every event should have a historical period_id"
+    );
+    let creation_n: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM biblical_events WHERE period_id = 'creation'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(creation_n > 10, "creation period should have events");
+    let jesus_n: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM biblical_events WHERE period_id = 'jesus'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(jesus_n > 20, "jesus period should have events");
+
     let aaron_death: Option<i64> = conn
         .query_row(
             "SELECT death_year FROM biblical_people

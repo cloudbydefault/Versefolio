@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::reference_data::openbible::parse_openbible_ref;
+use crate::reference_data::event_period::classify_event_period;
 use crate::reference_data::theographic_chronology::parse_start_date;
 use rusqlite::{params, Connection};
 use std::path::Path;
@@ -256,12 +257,13 @@ fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
             }
             crate::reference_data::theographic_chronology::DatePrecision::Unknown => "unknown",
         };
+        let period_id = classify_event_period(parsed.astronomical_year, sort_key).map(str::to_string);
         tx.execute(
             "INSERT OR REPLACE INTO biblical_events (
                 id, source_dataset, source_event_id, title, title_sort,
                 start_year, end_year, date_precision, duration_label, description, chronology_note,
-                start_date_raw, sort_key, range_approximate, predecessor_title, part_of_title, chronology_model
-             ) VALUES (?1,'theographic',?2,?3,?4,?5,NULL,?6,?7,?8,?9,?10,?11,0,?12,?13,'jones_traditional')",
+                period_id, start_date_raw, sort_key, range_approximate, predecessor_title, part_of_title, chronology_model
+             ) VALUES (?1,'theographic',?2,?3,?4,?5,NULL,?6,?7,?8,?9,?10,?11,?12,0,?13,?14,'jones_traditional')",
             params![
                 id,
                 event_id,
@@ -272,6 +274,7 @@ fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
                 duration,
                 notes,
                 "Floyd Nolen Jones chronology via Theographic (ISO astronomical years).",
+                period_id,
                 start_raw,
                 sort_key,
                 predecessor,

@@ -1,7 +1,7 @@
 # Chronology audit — Theographic import (0.4.0-beta.1)
 
-Reference fingerprint: `0.4.0-beta.1-atlas-timeline-1`  
-Schema: reference v3 (`biblical_events` chronology metadata columns)
+Reference fingerprint: `0.4.0-beta.1-timeline-periods-1`  
+Schema: reference v4 (`biblical_events.period_id` backfilled from Jones years)
 
 ## Source model
 
@@ -26,8 +26,25 @@ Schema: reference v3 (`biblical_events` chronology metadata columns)
 | Total events | 501 |
 | `start_year` populated | 501 |
 | `sort_key` populated | 501 |
+| `period_id` populated | 501 |
 | Unknown `start_year` | 0 |
 | Calendar-day precision | 50 |
+
+### Period counts (Explorer filters)
+
+| Period id | Events |
+|-----------|-------:|
+| creation | 67 |
+| patriarchs | 57 |
+| exodus | 8 |
+| judges | 23 |
+| united | 8 |
+| divided | 77 |
+| exile | 58 |
+| jesus | 124 |
+| church | 79 |
+
+NT church era uses astronomical year `30` with `sort_key` ≥ Pentecost threshold (`30.44002`).
 
 ## Anchor checks (Jones source, not independent history)
 
@@ -44,7 +61,7 @@ Automated: `src-tauri/tests/chronology_audit.rs` (`theographic_anchor_years_afte
 | Kind | Treatment |
 |------|-----------|
 | Jones / Theographic `start_year` | Traditional mode; `c.` prefix when `date_precision` is `approximate_year` or `unknown` |
-| Scripture narrative | Scripture-order mode; `sort_key` only — no implied absolute early dates |
+| Scripture narrative | Scripture-order mode; primary Scripture refs in the date column — no raw `sort_key` decimals |
 | Verse `yearNum` (TSK) | Not merged into event timeline; documented disagreement (e.g. Pentecost vs Acts 2) |
 | Disputed Jones anchors | Shown as **source chronology**, not independent historical proof |
 

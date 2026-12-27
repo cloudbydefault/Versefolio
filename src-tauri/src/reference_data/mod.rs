@@ -1,5 +1,6 @@
 pub mod build;
 pub mod atlas_places;
+pub mod event_period;
 pub mod theographic_chronology;
 pub mod geocoding;
 pub mod manifest;

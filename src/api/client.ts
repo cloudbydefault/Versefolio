@@ -41,6 +41,7 @@ import type {
   ReferenceEventDetail,
   ReferencePlaceMapPoint,
   ReferenceHistoricalPeriod,
+  TimelinePeriodCount,
 } from "../types";
 
 export const api = {
@@ -431,10 +432,19 @@ export const api = {
     }),
   referenceTimelinePeriods: () =>
     invoke<ReferenceHistoricalPeriod[]>("reference_timeline_periods"),
-  referenceTimelineEvents: (limit?: number, narrative?: boolean) =>
+  referenceTimelinePeriodCounts: () =>
+    invoke<TimelinePeriodCount[]>("reference_timeline_period_counts"),
+  referenceTimelineEvents: (
+    limit?: number,
+    narrative?: boolean,
+    periodId?: string,
+    query?: string,
+  ) =>
     invoke<ReferenceEventDetail[]>("reference_timeline_events", {
       limit: limit ?? null,
       narrative: narrative ?? true,
+      periodId: periodId?.trim() ? periodId : null,
+      query: query?.trim() ? query : null,
     }),
   spacesAddReferenceItem: (
     spaceId: string,

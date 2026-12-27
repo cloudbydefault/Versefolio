@@ -145,6 +145,12 @@ export interface ReferenceEventDetail {
   chronology_model?: string | null;
   predecessor_title?: string | null;
   part_of_title?: string | null;
+  scripture_refs?: ReferenceScriptureRef[];
+}
+
+export interface TimelinePeriodCount {
+  period_id: string;
+  count: number;
 }
 
 export interface ReferencePlaceMapPoint {

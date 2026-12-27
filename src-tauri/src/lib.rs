@@ -119,6 +119,8 @@ pub fn run() {
             commands::reference_cmds::reference_places_map_search,
             commands::reference_cmds::reference_entity_browse,
             commands::reference_cmds::reference_timeline_periods,
+            commands::reference_cmds::reference_timeline_period_counts,
+            commands::reference_cmds::reference_timeline_events_meta,
             commands::reference_cmds::reference_timeline_events,
             commands::settings_get,
             commands::settings_set,

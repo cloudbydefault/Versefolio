@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const REFERENCE_SCHEMA_VERSION: i64 = 3;
+pub const REFERENCE_SCHEMA_VERSION: i64 = 4;
 
 pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
@@ -180,8 +180,11 @@ pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
     if ver < 2 {
         reference_migrate_v2(conn)?;
     }
-    if ver < REFERENCE_SCHEMA_VERSION {
+    if ver < 3 {
         reference_migrate_v3(conn)?;
+    }
+    if ver < REFERENCE_SCHEMA_VERSION {
+        reference_migrate_v4(conn)?;
         conn.execute(
             "UPDATE schema_meta SET value=?1 WHERE key='reference_schema_version'",
             [REFERENCE_SCHEMA_VERSION.to_string()],
@@ -238,6 +241,10 @@ fn reference_migrate_v2(conn: &Connection) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+fn reference_migrate_v4(conn: &Connection) -> AppResult<()> {
+    crate::reference_data::event_period::backfill_event_periods(conn)
 }
 
 fn reference_migrate_v3(conn: &Connection) -> AppResult<()> {

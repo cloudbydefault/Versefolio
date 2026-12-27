@@ -503,6 +503,8 @@ pub struct ReferenceEventDetail {
     pub chronology_model: Option<String>,
     pub predecessor_title: Option<String>,
     pub part_of_title: Option<String>,
+    #[serde(default)]
+    pub scripture_refs: Vec<ReferenceScriptureRef>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -527,6 +529,12 @@ pub struct ReferencePlaceMapPoint {
     pub location_group_key: String,
     pub place_type: Option<String>,
     pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelinePeriodCount {
+    pub period_id: String,
+    pub count: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -152,6 +152,7 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
     };
 
     seed_historical_periods(&conn)?;
+    crate::reference_data::event_period::backfill_event_periods(&conn)?;
     rebuild_reference_fts(&conn)?;
     write_reference_fingerprint(&conn)?;
 
