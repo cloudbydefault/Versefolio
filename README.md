@@ -8,9 +8,11 @@ Versefolio application **source code** is licensed under the [MIT License](LICEN
 
 Versefolio is a local-first desktop app for searching Scripture, reading multiple editions, studying original languages and Strong’s lexicon data, organizing personal research in nested Spaces, and exploring biblical people, places, events, maps, and timelines — without sending your notes or queries to the cloud.
 
-**Current version:** `0.4.0-beta.1` (public `1.0.0` pending final acceptance). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
+**Current version:** `0.4.0-beta.1` (public beta). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
 
-Screenshots: not yet in repo — see `docs/screenshots/CAPTURE.md` and fictional demo content in `fixtures/demo-workspace/README.md`.
+**Description:** Offline-first Bible research workspace for macOS — advanced Scripture search, original languages, Strong’s lexicon, personal research Spaces, biblical geography (Natural Earth atlas), and Jones/Theographic timeline — without cloud accounts or runtime network access.
+
+Screenshots should be captured from the **isolated demo workspace** only (`npm run demo`, `docs/screenshots/CAPTURE.md`). Do not use personal study data in public images.
 
 ## Overview
 
@@ -63,9 +65,17 @@ Optional **LSG Strong’s overlays** can be generated locally for development; t
 
 ## Installation
 
-Pre-built macOS `.app` / `.dmg` artifacts are produced locally under `release/` (gitignored) after `npm run package:app`. **Public downloads are not yet published.**
+### From GitHub Releases (macOS Apple Silicon)
 
-For developers, build from source (below). macOS may show an unidentified-developer warning on unsigned builds; use a signed/notarized build for wide distribution.
+1. Open [Releases](https://github.com/cloudbydefault/Versefolio/releases) and download the **v0.4.0-beta.1** pre-release asset (`.dmg` or `.zip` of `Versefolio.app`) if provided.
+2. Verify the published **SHA-256** checksum against the release notes.
+3. Open the app once; if macOS reports an unidentified developer, use **System Settings → Privacy & Security** to allow the app for this download — do not disable Gatekeeper globally. This beta is **adhoc-signed and not notarized**.
+
+If no binary asset is attached, build from source (below). Bundled Scripture and reference databases are **not** in Git; the release pipeline builds them from documented sources.
+
+### Build from source
+
+See [Development setup](#development-setup) and `docs/REPRODUCIBLE_BUILDS.md`. Local packages land under `release/` (gitignored) after `npm run package:app`.
 
 ## Development setup
 
@@ -118,12 +128,9 @@ Local builds are **adhoc-signed** and **not notarized**. Apple Developer ID dist
 - 18 OpenBible cross-reference edges marked unresolved (cross-book ranges) — `docs/UNRESOLVED_CROSS_REFERENCES.md`
 - Map shows modern physical geography, not ancient borders
 - TIPNR and Theographic identities are not auto-merged
-- Release `.app` may include developer tooling binaries until packaging is tightened — `docs/PUBLICATION_BLOCKERS.md`
-
-## Roadmap
-
-- **1.0.0** — Public repository, signed macOS build, manual acceptance sign-off, application LICENSE
-- Post-1.0 (not in scope now): illustrated Scripture, printable books, AI features — frozen per milestone policy
+- **0.4.0-beta.1** ships **adhoc-signed**, **not notarized** macOS builds; Apple Developer ID distribution is deferred
+- Release binaries bundle licensed datasets documented in `docs/DATA_LICENSING.md`; **LSG Strong’s JSONL overlays are not redistributed**
+- Illustrated Scripture, printable books, and AI features remain **out of scope** for this beta (development frozen at `0.4.0-beta.1`)
 
 ## Contributing / security
 
