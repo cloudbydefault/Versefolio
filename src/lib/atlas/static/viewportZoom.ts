@@ -1,6 +1,17 @@
 export const ATLAS_ZOOM_LEVELS = [100, 150, 200, 300] as const;
 export type AtlasZoomLevel = (typeof ATLAS_ZOOM_LEVELS)[number];
 
+export type ViewportDimensions = { width: number; height: number };
+
+/** Ignore zero-size ResizeObserver readings; keep the last positive measurement. */
+export function resolveViewportDimensions(
+  measured: ViewportDimensions,
+  lastValid: ViewportDimensions,
+): ViewportDimensions {
+  if (measured.width > 0 && measured.height > 0) return measured;
+  return lastValid;
+}
+
 export function nextZoomLevel(current: AtlasZoomLevel, direction: 1 | -1): AtlasZoomLevel {
   const i = ATLAS_ZOOM_LEVELS.indexOf(current);
   const j = Math.max(0, Math.min(ATLAS_ZOOM_LEVELS.length - 1, i + direction));
@@ -14,7 +25,7 @@ export function fitScale(
   viewportWidth: number,
   viewportHeight: number,
 ): number {
-  if (viewportWidth <= 0 || viewportHeight <= 0) return 1;
+  if (viewportWidth <= 0 || viewportHeight <= 0 || imageWidth <= 0 || imageHeight <= 0) return 0;
   return Math.min(viewportWidth / imageWidth, viewportHeight / imageHeight);
 }
 

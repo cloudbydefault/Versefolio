@@ -3,6 +3,7 @@ import {
   displayCanvasSize,
   fitScale,
   nextZoomLevel,
+  resolveViewportDimensions,
   scrollForZoomAroundCenter,
   scrollPadDimensions,
 } from "./viewportZoom";
@@ -11,6 +12,17 @@ describe("viewportZoom", () => {
   it("steps through fixed zoom levels", () => {
     expect(nextZoomLevel(100, 1)).toBe(150);
     expect(nextZoomLevel(300, 1)).toBe(300);
+  });
+
+  it("ignores zero-size viewport measurements and retains last valid size", () => {
+    const last = { width: 820, height: 460 };
+    expect(resolveViewportDimensions({ width: 0, height: 0 }, last)).toEqual(last);
+    expect(resolveViewportDimensions({ width: 0, height: 520 }, last)).toEqual(last);
+    expect(resolveViewportDimensions({ width: 900, height: 500 }, last)).toEqual({
+      width: 900,
+      height: 500,
+    });
+    expect(fitScale(1600, 900, 0, 0)).toBe(0);
   });
 
   it("fits the image inside the viewport at 100%", () => {

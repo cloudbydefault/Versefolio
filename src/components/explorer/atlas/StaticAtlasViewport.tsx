@@ -12,6 +12,7 @@ import {
   scrollForZoomAroundCenter,
   scrollPadDimensions,
   scrollToMarkerOnMap,
+  resolveViewportDimensions,
 } from "../../../lib/atlas/static/viewportZoom";
 import type { StaticAtlasView } from "../../../lib/atlas/static/types";
 import type { ReferencePlaceMapPoint } from "../../../types";
@@ -44,14 +45,19 @@ export function StaticAtlasViewport({
     null,
   );
   const [dragging, setDragging] = useState(false);
-  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [measuredSize, setMeasuredSize] = useState({ width: 0, height: 0 });
+  const lastValidSizeRef = useRef({ width: 0, height: 0 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const pendingScrollRef = useRef<{ scrollLeft: number; scrollTop: number } | null>(null);
   const stacks = useMemo(() => stackPlaceMarkers(places), [places]);
 
+  const viewportSize = useMemo(
+    () => resolveViewportDimensions(measuredSize, lastValidSizeRef.current),
+    [measuredSize],
+  );
+
   const fit = useMemo(() => {
-    if (viewportSize.width <= 0 || viewportSize.height <= 0) return 0;
     return fitScale(view.width, view.height, viewportSize.width, viewportSize.height);
   }, [view.height, view.width, viewportSize.height, viewportSize.width]);
 
@@ -65,16 +71,24 @@ export function StaticAtlasViewport({
     [canvas.height, canvas.width, viewportSize.height, viewportSize.width],
   );
 
+  const measureViewport = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measured = { width: el.clientWidth, height: el.clientHeight };
+    if (measured.width > 0 && measured.height > 0) {
+      lastValidSizeRef.current = measured;
+    }
+    setMeasuredSize(measured);
+  }, []);
+
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
-      setViewportSize({ width: el.clientWidth, height: el.clientHeight });
-    });
+    const ro = new ResizeObserver(() => measureViewport());
     ro.observe(el);
-    setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+    measureViewport();
     return () => ro.disconnect();
-  }, []);
+  }, [measureViewport]);
 
   const applyOverview = useCallback(() => {
     pendingScrollRef.current = overviewScroll();
@@ -214,8 +228,12 @@ export function StaticAtlasViewport({
       >
         <div
           className="static-atlas__scrollpad"
-          style={{ width: pad.padWidth, height: pad.padHeight }}
+          style={{
+            width: Math.max(pad.padWidth, viewportSize.width),
+            height: Math.max(pad.padHeight, viewportSize.height),
+          }}
         >
+          {fit > 0 && (
           <div
             className="static-atlas__stage"
             style={{
@@ -341,6 +359,7 @@ export function StaticAtlasViewport({
               })}
             </div>
           </div>
+          )}
         </div>
       </div>
       <figcaption className="static-atlas__caption vf-small vf-muted">

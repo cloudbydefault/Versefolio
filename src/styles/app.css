@@ -2126,7 +2126,9 @@
 
 .static-atlas__viewport {
   position: relative;
-  max-height: min(70vh, 520px);
+  width: 100%;
+  height: clamp(280px, 60vh, 520px);
+  min-height: 280px;
   overflow: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
