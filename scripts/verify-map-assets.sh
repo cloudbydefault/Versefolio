@@ -14,6 +14,13 @@ required=(
   "$ATLAS/region/ne10m_land.geojson"
   "$ATLAS/hydro-labels.geojson"
   "$ATLAS/biblical-regions.geojson"
+  "$ATLAS/static/manifest.json"
+  "$ATLAS/static/world.png"
+  "$ATLAS/static/israel.png"
+  "$ATLAS/static/galilee.png"
+  "$ATLAS/static/egypt.png"
+  "$ATLAS/static/mesopotamia.png"
+  "$ATLAS/static/anatolia.png"
 )
 
 for f in "${required[@]}"; do

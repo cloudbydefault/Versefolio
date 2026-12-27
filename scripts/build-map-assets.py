@@ -296,11 +296,22 @@ def main() -> int:
                 "sha256": sha256_file(path),
             }
 
+    static_script = ROOT / "scripts/render-static-atlas-maps.py"
+    if static_script.is_file():
+        subprocess.run([sys.executable, str(static_script)], check=True, cwd=ROOT)
+        for path in (OUT / "static").rglob("*"):
+            if path.is_file():
+                files[str(path.relative_to(ROOT))] = {
+                    "bytes": path.stat().st_size,
+                    "sha256": sha256_file(path),
+                }
+
     manifest = {
         "version": "0.4.0-beta.1-atlas-1",
         "ne_vector_release": NE_VECTOR_TAG,
         "clip_bbox": list(CLIP_BBOX),
         "terrain_built": terrain_ok,
+        "static_atlas_built": (OUT / "static/manifest.json").is_file(),
         "files": files,
     }
     MANIFEST.write_text(json.dumps(manifest, indent=2), encoding="utf-8")

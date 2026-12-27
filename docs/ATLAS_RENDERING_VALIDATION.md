@@ -2,37 +2,22 @@
 
 ## Native GUI (primary)
 
-After `npm run package:app:bundle` from the repo root (canonical output: `src-tauri/target/release/bundle/macos/Versefolio.app`):
-
 ```bash
+npm run package:app:bundle
 npm run demo
 ```
 
-`scripts/demo.sh` resolves the newest `Versefolio.app` under `src-tauri/target` and warns if `dist/` is newer than the bundled binary (stale package).
+**Manual checks** (Bible Explorer → Maps):
 
-**Manual acceptance** (Bible Explorer → Maps):
-
-1. Mediterranean Sea and surrounding land are clearly distinguishable.
-2. Every regional preset shows intended geography (including Mesopotamia — not a blank ocean field).
-3. Pan to Jerusalem (or Babylon / Galilee), zoom in three times, zoom out twice — view stays on the same area.
-4. Search Dothan, select marker, open Scripture references in the place panel.
-5. Toggle map layers — viewport must not reset.
-6. Light and dark themes; confirm offline (no network requests for basemap).
-
-Cluster clicks should zoom or spiderfy to reveal contained places.
+1. Switching regional tabs updates the map image; Maps does **not** blank the rest of the app.
+2. Markers appear on land; search (e.g. Dothan) selects a place and switches to the best regional view.
+3. Place panel: Scripture references, uncertain notes, Add to Space.
+4. If map assets fail, the **place list fallback** appears with the same search and panel behavior.
 
 ## Automated
 
-- `src/lib/atlas/atlasGeography.test.ts` — Cairo/Jerusalem on land; sea samples in ocean layer.
-- `src/lib/atlas/leaflet/presetBounds.test.ts` — regional preset bounds.
-- `npm run verify:map` — `public/map/MANIFEST.json` checksums.
+- `src/lib/atlas/static/staticAtlas.test.ts` — six views, bounds, Jerusalem/Babylon view pick.
+- `src/lib/atlas/atlasGeography.test.ts` — source GeoJSON land/ocean checks.
+- `npm run verify:map` — static PNGs + manifest required.
 
-Playwright screenshots (`npm run render:atlas`) are optional; they do not gate release.
-
-## Renderer notes
-
-- **Leaflet** owns center, zoom, and bounds; no parallel custom camera.
-- Basemap: Natural Earth GeoJSON path layers; theme via `--atlas-*` CSS variables.
-- Geographic labels: collision in screen space (`layoutScreenLabels`) + `L.divIcon` markers.
-- Presets: `map.fitBounds(presetBoundsById(...))`.
-- Terrain UI: only when `MANIFEST.json` `terrain_built: true` (currently false).
+Playwright (`npm run render:atlas`) is optional.

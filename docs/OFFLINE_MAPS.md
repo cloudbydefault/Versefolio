@@ -4,7 +4,7 @@ Versefolio ships a **Biblical Atlas** in Bible Explorer → **Maps** and dedicat
 
 ## Architecture
 
-See `docs/ATLAS_ARCHITECTURE.md`. Summary: **Leaflet** (offline, bundled) with dual-resolution Natural Earth GeoJSON vectors, marker clustering, screen-space geographic labels, no online tiles.
+See `docs/ATLAS_ARCHITECTURE.md`. Summary: **pre-rendered PNG** regional maps (Natural Earth GeoJSON at build time) with offline HTML place markers; no interactive map engine or online tiles.
 
 ## Basemap data
 

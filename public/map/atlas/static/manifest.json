@@ -1,0 +1,90 @@
+{
+  "version": "0.4.0-beta.1-static-atlas-1",
+  "views": [
+    {
+      "id": "world",
+      "label": "Biblical World",
+      "image": "/map/atlas/static/world.png",
+      "width": 1600,
+      "height": 780,
+      "bounds": {
+        "west": -14,
+        "east": 68,
+        "south": 8,
+        "north": 48
+      },
+      "projection": "equirectangular"
+    },
+    {
+      "id": "israel",
+      "label": "Israel and Judah",
+      "image": "/map/atlas/static/israel.png",
+      "width": 1600,
+      "height": 2285,
+      "bounds": {
+        "west": 34,
+        "east": 36.8,
+        "south": 29.5,
+        "north": 33.5
+      },
+      "projection": "equirectangular"
+    },
+    {
+      "id": "galilee",
+      "label": "Galilee and Samaria",
+      "image": "/map/atlas/static/galilee.png",
+      "width": 1600,
+      "height": 1828,
+      "bounds": {
+        "west": 34.8,
+        "east": 36.2,
+        "south": 31.8,
+        "north": 33.4
+      },
+      "projection": "equirectangular"
+    },
+    {
+      "id": "egypt",
+      "label": "Egypt and Sinai",
+      "image": "/map/atlas/static/egypt.png",
+      "width": 1600,
+      "height": 1333,
+      "bounds": {
+        "west": 24,
+        "east": 36,
+        "south": 22,
+        "north": 32
+      },
+      "projection": "equirectangular"
+    },
+    {
+      "id": "mesopotamia",
+      "label": "Mesopotamia",
+      "image": "/map/atlas/static/mesopotamia.png",
+      "width": 1600,
+      "height": 1066,
+      "bounds": {
+        "west": 40,
+        "east": 52,
+        "south": 30,
+        "north": 38
+      },
+      "projection": "equirectangular"
+    },
+    {
+      "id": "anatolia",
+      "label": "Asia Minor and Greece",
+      "image": "/map/atlas/static/anatolia.png",
+      "width": 1600,
+      "height": 1066,
+      "bounds": {
+        "west": 20,
+        "east": 32,
+        "south": 34,
+        "north": 42
+      },
+      "projection": "equirectangular"
+    }
+  ],
+  "attribution": "Basemap \u00a9 Natural Earth (physical vectors, offline render)"
+}
