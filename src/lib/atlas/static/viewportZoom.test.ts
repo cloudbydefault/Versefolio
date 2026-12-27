@@ -11,7 +11,10 @@ import {
 describe("viewportZoom", () => {
   it("steps through fixed zoom levels", () => {
     expect(nextZoomLevel(100, 1)).toBe(150);
-    expect(nextZoomLevel(300, 1)).toBe(300);
+    expect(nextZoomLevel(300, 1)).toBe(400);
+    expect(nextZoomLevel(800, 1)).toBe(1000);
+    expect(nextZoomLevel(1000, 1)).toBe(1000);
+    expect(nextZoomLevel(100, -1)).toBe(100);
   });
 
   it("ignores zero-size viewport measurements and retains last valid size", () => {

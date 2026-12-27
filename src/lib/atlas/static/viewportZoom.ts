@@ -1,4 +1,4 @@
-export const ATLAS_ZOOM_LEVELS = [100, 150, 200, 300] as const;
+export const ATLAS_ZOOM_LEVELS = [100, 150, 200, 300, 400, 600, 800, 1000] as const;
 export type AtlasZoomLevel = (typeof ATLAS_ZOOM_LEVELS)[number];
 
 export type ViewportDimensions = { width: number; height: number };
