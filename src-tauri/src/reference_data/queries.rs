@@ -457,7 +457,7 @@ pub fn person_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferenceP
 
 pub fn place_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePlaceDetail>> {
     let row = conn.query_row(
-        "SELECT id, display_name, place_type, latitude, longitude, description
+        "SELECT id, display_name, place_type, latitude, longitude, description, source_dataset, confidence
          FROM biblical_places WHERE id = ?1",
         params![id],
         |row| {
@@ -468,10 +468,12 @@ pub fn place_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePl
                 row.get::<_, Option<f64>>(3)?,
                 row.get::<_, Option<f64>>(4)?,
                 row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, Option<f64>>(7)?,
             ))
         },
     );
-    let (id, display_name, place_type, latitude, longitude, description) = match row {
+    let (id, display_name, place_type, latitude, longitude, description, source_dataset, confidence) = match row {
         Ok(v) => v,
         Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
         Err(e) => return Err(e.into()),
@@ -485,6 +487,8 @@ pub fn place_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePl
         latitude,
         longitude,
         description,
+        source_dataset,
+        confidence,
         aliases,
         scripture_refs,
     }))

@@ -125,6 +125,8 @@ export interface ReferencePlaceDetail {
   latitude?: number | null;
   longitude?: number | null;
   description?: string | null;
+  source_dataset: string;
+  confidence?: number | null;
   aliases: string[];
   scripture_refs: ReferenceScriptureRef[];
 }

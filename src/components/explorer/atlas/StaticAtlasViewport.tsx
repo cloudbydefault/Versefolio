@@ -1,6 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { atlasPlaceListLabel } from "../../../lib/atlas/static/atlasPlaceSubtitle";
 import { computeSelectionFit } from "../../../lib/atlas/static/atlasSelectionNav";
 import { buildGeoMapLabels } from "../../../lib/atlas/static/geoMapLabels";
 import { latLonToPercent } from "../../../lib/atlas/static/projection";
@@ -348,7 +347,6 @@ export function StaticAtlasViewport({
                   (isSelected || stack.places.length === 1) &&
                   (isSelected || stack.places.length === 1);
                 const multi = stack.places.length > 1;
-                const labelInfo = atlasPlaceListLabel(representative);
                 return (
                   <div
                     key={stack.key}
@@ -389,12 +387,7 @@ export function StaticAtlasViewport({
                       )}
                       {showName && (
                         <span className="static-atlas__marker-label">
-                          <span className="static-atlas__marker-label-title">{labelInfo.title}</span>
-                          {labelInfo.subtitle && isSelected && (
-                            <span className="static-atlas__marker-label-sub vf-small vf-muted">
-                              {labelInfo.subtitle}
-                            </span>
-                          )}
+                          {representative.display_name}
                         </span>
                       )}
                     </button>
@@ -417,7 +410,7 @@ export function StaticAtlasViewport({
                                   onActivate(p.id);
                                 }}
                               >
-                                {atlasPlaceListLabel(p).title}
+                                {p.display_name}
                               </button>
                             </li>
                           ))}

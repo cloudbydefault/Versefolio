@@ -33,7 +33,6 @@ function StaticAtlasMapView({
   onToggleChecked,
   activeId,
   onSetActive,
-  studyPlaceIds,
   overlayMode,
   onOverlayModeChange,
   showUncertain,
@@ -62,7 +61,6 @@ function StaticAtlasMapView({
   onToggleChecked: (id: string, checked: boolean) => void;
   activeId: string | null;
   onSetActive: (id: string | null) => void;
-  studyPlaceIds: Set<string>;
   overlayMode: PlaceOverlayMode;
   onOverlayModeChange: (m: PlaceOverlayMode) => void;
   showUncertain: boolean;
@@ -126,7 +124,6 @@ function StaticAtlasMapView({
           onClearSelection={onClearSelection}
           activeId={activeId}
           onSetActive={onSetActive}
-          studyPlaceIds={studyPlaceIds}
           showUncertain={showUncertain}
         />
         <div className="biblical-atlas__map-column">
@@ -436,7 +433,6 @@ export function BiblicalAtlas({
         onClearSelection={clearSelection}
         activeId={activeId}
         onSetActive={setActiveId}
-        studyPlaceIds={studyPlaceIds}
         overlayMode={overlayMode}
         onOverlayModeChange={setOverlayMode}
         showUncertain={showUncertain}

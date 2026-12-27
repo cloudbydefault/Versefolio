@@ -482,6 +482,8 @@ pub struct ReferencePlaceDetail {
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub description: Option<String>,
+    pub source_dataset: String,
+    pub confidence: Option<f64>,
     pub aliases: Vec<String>,
     pub scripture_refs: Vec<ReferenceScriptureRef>,
 }

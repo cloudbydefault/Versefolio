@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
-import { isSymbolicRomeBabylon } from "../../../lib/atlas/static/atlasPlaceSubtitle";
+import {
+  isSymbolicRomeBabylon,
+  sourceDatasetLabel,
+} from "../../../lib/atlas/static/atlasPlaceSubtitle";
 import type { ReferencePlaceDetail } from "../../../types";
 import type { ResearchTabsApi } from "../../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../../hooks/useVersefolioApp";
@@ -29,10 +32,7 @@ export function MapPlacePanel({
 
   if (!detail) return <p className="vf-muted vf-small">Loading place…</p>;
 
-  const confidenceNote =
-    detail.latitude != null
-      ? "OpenBible geocoding identification; confidence is source metadata when present."
-      : undefined;
+  const description = detail.description?.trim();
 
   return (
     <aside className="atlas-place-panel" aria-label="Selected place">
@@ -43,6 +43,11 @@ export function MapPlacePanel({
         </Button>
       </header>
       {detail.place_type && <p className="vf-muted vf-small">{detail.place_type}</p>}
+      {description ? (
+        <p className="atlas-place-panel__description">{description}</p>
+      ) : (
+        <p className="vf-muted vf-small">No description in the reference record for this place.</p>
+      )}
       {detail.latitude != null &&
         detail.longitude != null &&
         isSymbolicRomeBabylon({
@@ -57,8 +62,8 @@ export function MapPlacePanel({
         )}
       {detail.aliases.length > 0 && (
         <p className="vf-small">
-          Also: {detail.aliases.slice(0, 6).join(", ")}
-          {detail.aliases.length > 6 ? "…" : ""}
+          Also: {detail.aliases.slice(0, 8).join(", ")}
+          {detail.aliases.length > 8 ? "…" : ""}
         </p>
       )}
       {detail.latitude != null && detail.longitude != null && (
@@ -66,12 +71,15 @@ export function MapPlacePanel({
           {detail.latitude.toFixed(4)}°, {detail.longitude.toFixed(4)}°
         </p>
       )}
-      {confidenceNote && <p className="vf-muted vf-small">{confidenceNote}</p>}
+      <p className="vf-muted vf-small">
+        Source: {sourceDatasetLabel(detail.source_dataset)}
+        {detail.confidence != null && detail.confidence < 0.5 && " · uncertain identification"}
+      </p>
       {detail.scripture_refs.length > 0 && (
         <section>
           <h4 className="atlas-place-panel__section">Scripture</h4>
           <ul className="entity-chip-list">
-            {detail.scripture_refs.slice(0, 12).map((r) => (
+            {detail.scripture_refs.slice(0, 16).map((r) => (
               <li key={`${r.osis_id}-${r.chapter}-${r.verse}`}>
                 <Button
                   size="sm"
@@ -106,7 +114,7 @@ export function MapPlacePanel({
           Full profile
         </Button>
         <Button size="sm" variant="ghost" onClick={onFit}>
-          Fit here
+          Fit selection
         </Button>
         <Button
           size="sm"
@@ -116,7 +124,6 @@ export function MapPlacePanel({
           Add to Space
         </Button>
       </div>
-      <p className="vf-muted vf-small">Source: reference dataset (Theographic / OpenBible geocoding).</p>
     </aside>
   );
 }
