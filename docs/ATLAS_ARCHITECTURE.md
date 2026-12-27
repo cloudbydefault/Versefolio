@@ -2,7 +2,7 @@
 
 ## Decision
 
-Ship a **static regional atlas** for public beta: pre-rendered PNG maps generated from existing Natural Earth GeoJSON, with **HTML marker overlays** positioned by equirectangular percent coordinates. No Leaflet, WebGL, runtime vector engine, pan/zoom, clustering, or terrain toggle.
+Ship a **static regional atlas** for public beta: pre-rendered PNG maps generated from existing Natural Earth GeoJSON, with **HTML marker overlays** positioned by equirectangular percent coordinates. **Viewport zoom** (100–300%, stepped) and scroll/drag pan enlarge a shared image+marker canvas inside a bounded scroll area; marker dots and labels stay fixed screen size. No Leaflet, WebGL, runtime vector engine, or terrain toggle.
 
 ## Stack
 

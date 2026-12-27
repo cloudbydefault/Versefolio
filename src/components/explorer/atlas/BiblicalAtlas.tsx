@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../../api/client";
-import { placeLabelEligible } from "../../../lib/atlas/labels";
-import { latLonToPercent, pointInBounds } from "../../../lib/atlas/static/projection";
+import { pointInBounds } from "../../../lib/atlas/static/projection";
 import { pickViewById, pickViewForPlace } from "../../../lib/atlas/static/pickView";
-import type { StaticAtlasManifest, StaticAtlasView } from "../../../lib/atlas/static/types";
+import type { StaticAtlasManifest } from "../../../lib/atlas/static/types";
 import type { ReferencePlaceMapPoint } from "../../../types";
 import type { ResearchTabsApi } from "../../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../../hooks/useVersefolioApp";
 import { AtlasErrorBoundary } from "./AtlasErrorBoundary";
 import { AtlasPlaceListFallback } from "./AtlasPlaceListFallback";
 import { MapPlacePanel } from "./MapPlacePanel";
+import { StaticAtlasViewport } from "./StaticAtlasViewport";
 
 type App = ReturnType<typeof useVersefolioApp>;
 
@@ -103,14 +103,14 @@ function StaticAtlasMapView({
         ))}
       </div>
       <div className="biblical-atlas__body">
-        <StaticAtlasFigure
+        <StaticAtlasViewport
           view={view}
           places={visiblePlaces}
           selectedId={selectedId}
           studyPlaceIds={studyPlaceIds}
           showNames={showNames}
           searchActive={searchActive}
-          scale={scale}
+          labelScale={scale}
           attribution={manifest.attribution}
           onSelect={(id) => onSelectId(id)}
           onImageError={onImageError}
@@ -140,94 +140,6 @@ function StaticAtlasMapView({
         )}
       </div>
     </div>
-  );
-}
-
-function StaticAtlasFigure({
-  view,
-  places,
-  selectedId,
-  studyPlaceIds,
-  showNames,
-  searchActive,
-  scale,
-  attribution,
-  onSelect,
-  onImageError,
-}: {
-  view: StaticAtlasView;
-  places: ReferencePlaceMapPoint[];
-  selectedId: string | null;
-  studyPlaceIds: Set<string>;
-  showNames: boolean;
-  searchActive: boolean;
-  scale: number;
-  attribution: string;
-  onSelect: (id: string) => void;
-  onImageError: () => void;
-}) {
-  return (
-    <figure className="static-atlas__figure">
-      <div className="static-atlas__stage">
-        <img
-          className="static-atlas__image"
-          src={view.image}
-          width={view.width}
-          height={view.height}
-          alt={`${view.label} map`}
-          onError={onImageError}
-        />
-        <div className="static-atlas__markers" aria-label="Biblical place markers">
-          {places.map((place) => {
-            const { leftPct, topPct } = latLonToPercent(
-              place.latitude,
-              place.longitude,
-              view.bounds,
-            );
-            const uncertain = place.confidence != null && place.confidence < 0.5;
-            const isFocus = place.id === selectedId;
-            const isSearchHit = searchActive;
-            const isStudy = studyPlaceIds.has(place.id);
-            const showName =
-              showNames &&
-              (isFocus ||
-                isStudy ||
-                placeLabelEligible(place, scale, {
-                  selectedId,
-                  hoveredId: null,
-                  searchActive,
-                  studyIds: studyPlaceIds,
-                }));
-            return (
-              <button
-                key={place.id}
-                type="button"
-                className={[
-                  "static-atlas__marker",
-                  isFocus ? "static-atlas__marker--focus" : "",
-                  isSearchHit ? "static-atlas__marker--search" : "",
-                  uncertain ? "static-atlas__marker--uncertain" : "",
-                  isStudy ? "static-atlas__marker--study" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                title={place.display_name}
-                aria-label={place.display_name}
-                onClick={() => onSelect(place.id)}
-              >
-                {showName && (
-                  <span className="static-atlas__marker-label">{place.display_name}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <figcaption className="static-atlas__caption vf-small vf-muted">
-        {view.label} · {attribution}
-      </figcaption>
-    </figure>
   );
 }
 
