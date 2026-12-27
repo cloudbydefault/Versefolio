@@ -225,6 +225,7 @@ def mapshaper_clip(src: Path, dest: Path) -> bool:
         str(src),
         "-clip",
         f"bbox={CLIP_BBOX[0]},{CLIP_BBOX[1]},{CLIP_BBOX[2]},{CLIP_BBOX[3]}",
+        "-rewind",
         "-o",
         f"format=geojson",
         str(dest),

@@ -14,7 +14,7 @@ See `docs/ATLAS_ARCHITECTURE.md`. Summary: **SVG + d3-geo** equirectangular rend
 | `public/map/atlas/region/ne10m_*.geojson` | Natural Earth 1:10m physical (clipped) | Regional detail |
 | `public/map/atlas/hydro-labels.geojson` | Derived from NE linework + documented sea label points | Water feature names |
 | `public/map/atlas/biblical-regions.geojson` | Curated reference **points** | Region names (not borders) |
-| `public/map/atlas/terrain-biblical.webp` | Optional NE 1:50m shaded relief crop | Subtle hillshade when built |
+| `public/map/atlas/terrain-biblical.webp` | Optional NE shaded relief crop | Only when `terrain_built: true` in manifest (toggle hidden otherwise) |
 
 Clip extent (WGS84): `[-14, 8, 68, 48]` — working biblical-world window, not a territorial claim.
 
@@ -24,7 +24,7 @@ Checksums and versions: `public/map/MANIFEST.json`.
 
 ```bash
 npm run acquire:map   # stage Natural Earth 10m GeoJSON under data/sources/map/ (gitignored)
-npm run build:map     # clip with mapshaper, emit public/map/atlas/
+npm run build:map     # mapshaper -clip -rewind, emit public/map/atlas/
 npm run verify:map    # manifest + required files (runs before packaging)
 ```
 

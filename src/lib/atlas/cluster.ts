@@ -40,30 +40,54 @@ export function clusterMapPoints(
   }
   const out: AtlasMarkerItem[] = [];
   for (const [key, bucket] of cells) {
-    if (bucket.places.length === 1) {
+    const byGroup = new Map<string, ReferencePlaceMapPoint[]>();
+    for (const place of bucket.places) {
+      const gk = place.location_group_key;
+      const list = byGroup.get(gk);
+      if (list) list.push(place);
+      else byGroup.set(gk, [place]);
+    }
+    const groups = [...byGroup.values()];
+    if (groups.length === 1 && groups[0]!.length === 1) {
       out.push({
         kind: "place",
-        place: bucket.places[0]!,
+        place: groups[0]![0]!,
         sx: bucket.sx,
         sy: bucket.sy,
       });
-    } else {
+      continue;
+    }
+    if (groups.length === 1 && groups[0]!.length > 1) {
+      const rep = groups[0]!.reduce((a, b) =>
+        (b.label_priority ?? 0) > (a.label_priority ?? 0) ? b : a,
+      );
       out.push({
         kind: "cluster",
-        id: key,
+        id: `coloc:${rep.location_group_key}`,
         sx: bucket.sx,
         sy: bucket.sy,
-        count: bucket.places.length,
-        places: bucket.places,
+        count: groups[0]!.length,
+        places: groups[0]!,
       });
+      continue;
     }
+    out.push({
+      kind: "cluster",
+      id: key,
+      sx: bucket.sx,
+      sy: bucket.sy,
+      count: groups.length,
+      places: bucket.places,
+    });
   }
   return out;
 }
 
 export function clusterCellSize(scale: number): number {
-  if (scale >= 3.5) return 0;
-  if (scale >= 2.2) return 22;
-  if (scale >= 1.2) return 32;
-  return 44;
+  if (scale >= 4.5) return 0;
+  if (scale >= 3) return 16;
+  if (scale >= 2) return 26;
+  if (scale >= 1.25) return 36;
+  if (scale >= 0.85) return 52;
+  return 72;
 }

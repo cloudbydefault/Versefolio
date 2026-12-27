@@ -24,9 +24,9 @@
 [data-theme="dark"] {
   --color-canvas: #14181e;
   --vf-search-cancel-filter: invert(0.85);
-  --atlas-ocean: #15232f;
-  --atlas-land: #2f3d32;
-  --atlas-water: #2a4d62;
+  --atlas-ocean: #0f1e2e;
+  --atlas-land: #3d5240;
+  --atlas-water: #2f5f7a;
   --atlas-coast-stroke: rgba(255, 255, 255, 0.1);
   --atlas-hydro-label: #7aa4c4;
   --atlas-region-label: #a89870;
@@ -62,9 +62,9 @@
 }
 
 [data-theme="light"] {
-  --atlas-ocean: #c5dcef;
-  --atlas-land: #d4dcca;
-  --atlas-water: #8fb5cf;
+  --atlas-ocean: #8eb8dc;
+  --atlas-land: #a3b58a;
+  --atlas-water: #5a8faf;
   --atlas-coast-stroke: rgba(40, 50, 60, 0.2);
   --atlas-hydro-label: #3a6280;
   --atlas-region-label: #6a5c40;

@@ -1,6 +1,6 @@
 //! Reference bundle identity for upgrade detection.
 
-pub const REFERENCE_CONTENT_FINGERPRINT: &str = "0.4.0-beta.1-tipnr-gui-acceptance-1";
+pub const REFERENCE_CONTENT_FINGERPRINT: &str = "0.4.0-beta.1-atlas-timeline-1";
 
 pub fn write_reference_fingerprint(conn: &rusqlite::Connection) -> crate::error::AppResult<()> {
     conn.execute(

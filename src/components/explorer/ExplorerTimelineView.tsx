@@ -1,70 +1,152 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
+import {
+  CHRONOLOGY_JONES_LABEL,
+  CHRONOLOGY_SCRIPTURE_LABEL,
+  formatAstronomicalYear,
+} from "../../lib/historicalDate";
 import type { ReferenceEventDetail, ReferenceHistoricalPeriod } from "../../types";
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
-import { Button } from "../ui";
+import { Button, Input } from "../ui";
+
+type ChronologyMode = "scripture" | "traditional";
 
 export function ExplorerTimelineView({ tabs }: { tabs: ResearchTabsApi }) {
   const [periods, setPeriods] = useState<ReferenceHistoricalPeriod[]>([]);
   const [events, setEvents] = useState<ReferenceEventDetail[]>([]);
+  const [mode, setMode] = useState<ChronologyMode>("scripture");
+  const [query, setQuery] = useState("");
+  const [periodFilter, setPeriodFilter] = useState<string>("");
 
   useEffect(() => {
-    void (async () => {
-      const [p, e] = await Promise.all([
-        api.referenceTimelinePeriods(),
-        api.referenceTimelineEvents(180),
-      ]);
-      setPeriods(p);
-      setEvents(e);
-    })();
+    void api.referenceTimelinePeriods().then(setPeriods);
   }, []);
 
-  const minYear =
-    events.reduce((m, e) => (e.start_year != null ? Math.min(m, e.start_year) : m), 0) || -2000;
-  const maxYear =
-    events.reduce((m, e) => (e.start_year != null ? Math.max(m, e.start_year) : m), 100) || 100;
-  const span = Math.max(maxYear - minYear, 1);
+  useEffect(() => {
+    void api.referenceTimelineEvents(450, mode === "scripture").then(setEvents);
+  }, [mode]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (periodFilter && ev.period_id !== periodFilter) return false;
+      if (!q) return true;
+      return (
+        ev.title.toLowerCase().includes(q) ||
+        (ev.predecessor_title?.toLowerCase().includes(q) ?? false) ||
+        (ev.part_of_title?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [events, periodFilter, query]);
+
+  const modeNote =
+    mode === "scripture" ? CHRONOLOGY_SCRIPTURE_LABEL : CHRONOLOGY_JONES_LABEL;
 
   return (
-    <div className="explorer-timeline">
+    <div className="biblical-timeline">
+      <header className="biblical-timeline__head">
+        <h2>Biblical timeline</h2>
+        <p className="vf-muted vf-small">{modeNote}</p>
+      </header>
+      <div className="biblical-timeline__toolbar">
+        <div className="biblical-timeline__modes" role="tablist">
+          <Button
+            size="sm"
+            variant={mode === "scripture" ? "primary" : "ghost"}
+            onClick={() => setMode("scripture")}
+            role="tab"
+            aria-selected={mode === "scripture"}
+          >
+            Scripture order
+          </Button>
+          <Button
+            size="sm"
+            variant={mode === "traditional" ? "primary" : "ghost"}
+            onClick={() => setMode("traditional")}
+            role="tab"
+            aria-selected={mode === "traditional"}
+          >
+            Traditional dates
+          </Button>
+        </div>
+        <Input
+          type="search"
+          placeholder="Search events…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search timeline events"
+          className="biblical-timeline__search"
+        />
+      </div>
       {periods.length > 0 && (
-        <section className="explorer-timeline__periods">
-          <h3>Historical periods</h3>
-          <ul className="entity-chip-list">
-            {periods.map((p) => (
-              <li key={p.id}>
-                <span className="entity-chip entity-chip--static">{p.label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="biblical-timeline__periods">
+          <Button
+            size="sm"
+            variant={periodFilter === "" ? "primary" : "ghost"}
+            onClick={() => setPeriodFilter("")}
+          >
+            All periods
+          </Button>
+          {periods.map((p) => (
+            <Button
+              key={p.id}
+              size="sm"
+              variant={periodFilter === p.id ? "primary" : "ghost"}
+              onClick={() => setPeriodFilter(p.id)}
+            >
+              {p.label}
+            </Button>
+          ))}
+        </div>
       )}
-      <section>
-        <h3>Events</h3>
-        <ul className="explorer-timeline__events">
-          {events.map((ev) => {
-            const year = ev.start_year ?? minYear;
-            const pct = ((year - minYear) / span) * 100;
-            return (
-              <li key={ev.id} className="explorer-timeline__event">
-                <span className="explorer-timeline__year vf-mono">{ev.start_year ?? "—"}</span>
-                <span
-                  className="explorer-timeline__bar"
-                  style={{ width: `${Math.max(8, pct)}%` }}
-                  aria-hidden
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void tabs.openEventTab(ev.id, ev.title)}
-                >
-                  {ev.title}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <ul className="biblical-timeline__list">
+        {filtered.map((ev) => (
+          <li key={ev.id} className="biblical-timeline__item">
+            <EventWhen mode={mode} ev={ev} />
+            <div className="biblical-timeline__body">
+              <Button size="sm" variant="ghost" onClick={() => void tabs.openEventTab(ev.id, ev.title)}>
+                {ev.title}
+              </Button>
+              {ev.duration_label && (
+                <span className="vf-muted vf-small">Duration: {ev.duration_label}</span>
+              )}
+              {ev.part_of_title && (
+                <span className="vf-muted vf-small">Part of: {ev.part_of_title}</span>
+              )}
+              {ev.predecessor_title && (
+                <span className="vf-muted vf-small">After: {ev.predecessor_title}</span>
+              )}
+              {ev.date_precision === "calendar_day" && ev.start_date_raw && (
+                <span className="vf-small vf-mono">{ev.start_date_raw}</span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {filtered.length === 0 && (
+        <p className="vf-muted">No events match this filter.</p>
+      )}
     </div>
   );
+}
+
+function EventWhen({ mode, ev }: { mode: ChronologyMode; ev: ReferenceEventDetail }) {
+  if (mode === "traditional") {
+    const approx =
+      ev.date_precision === "approximate_year" || ev.date_precision === "unknown";
+    const core =
+      ev.start_year != null
+        ? formatAstronomicalYear(ev.start_year)
+        : ev.start_date_raw ?? "Unknown";
+    const label = approx && core !== "Unknown" ? `c. ${core}` : core;
+    return (
+      <span className="biblical-timeline__when" title={ev.chronology_model ?? undefined}>
+        {label}
+      </span>
+    );
+  }
+  if (ev.sort_key != null) {
+    return <span className="biblical-timeline__when vf-mono">{ev.sort_key.toFixed(2)}</span>;
+  }
+  return <span className="biblical-timeline__when vf-muted">—</span>;
 }

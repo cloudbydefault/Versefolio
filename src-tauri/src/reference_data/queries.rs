@@ -490,22 +490,32 @@ pub fn place_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferencePl
     }))
 }
 
+const EVENT_SELECT: &str = "SELECT id, title, start_year, end_year, date_precision, description, period_id,
+         start_date_raw, sort_key, duration_label, chronology_model, predecessor_title, part_of_title";
+
+fn map_event_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReferenceEventDetail> {
+    Ok(ReferenceEventDetail {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        start_year: row.get(2)?,
+        end_year: row.get(3)?,
+        date_precision: row.get(4)?,
+        description: row.get(5)?,
+        period_id: row.get(6)?,
+        start_date_raw: row.get(7)?,
+        sort_key: row.get(8)?,
+        duration_label: row.get(9)?,
+        chronology_model: row.get(10)?,
+        predecessor_title: row.get(11)?,
+        part_of_title: row.get(12)?,
+    })
+}
+
 pub fn event_detail(conn: &Connection, id: &str) -> AppResult<Option<ReferenceEventDetail>> {
     let row = conn.query_row(
-        "SELECT id, title, start_year, end_year, date_precision, description, period_id
-         FROM biblical_events WHERE id = ?1",
+        &format!("{EVENT_SELECT} FROM biblical_events WHERE id = ?1"),
         params![id],
-        |row| {
-            Ok(ReferenceEventDetail {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                start_year: row.get(2)?,
-                end_year: row.get(3)?,
-                date_precision: row.get(4)?,
-                description: row.get(5)?,
-                period_id: row.get(6)?,
-            })
-        },
+        map_event_row,
     );
     match row {
         Ok(d) => Ok(Some(d)),
@@ -727,25 +737,28 @@ pub fn timeline_periods(conn: &Connection) -> AppResult<Vec<ReferenceHistoricalP
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-pub fn timeline_events(conn: &Connection, limit: u32) -> AppResult<Vec<ReferenceEventDetail>> {
+pub fn timeline_events(
+    conn: &Connection,
+    limit: u32,
+    narrative: bool,
+) -> AppResult<Vec<ReferenceEventDetail>> {
     let lim = limit.max(1).min(500) as i64;
-    let mut stmt = conn.prepare(
-        "SELECT id, title, start_year, end_year, date_precision, description, period_id
-         FROM biblical_events
-         WHERE start_year IS NOT NULL
-         ORDER BY start_year, title_sort
-         LIMIT ?1",
-    )?;
-    let rows = stmt.query_map(params![lim], |row| {
-        Ok(ReferenceEventDetail {
-            id: row.get(0)?,
-            title: row.get(1)?,
-            start_year: row.get(2)?,
-            end_year: row.get(3)?,
-            date_precision: row.get(4)?,
-            description: row.get(5)?,
-            period_id: row.get(6)?,
-        })
-    })?;
+    let sql = if narrative {
+        format!(
+            "{EVENT_SELECT} FROM biblical_events
+             WHERE sort_key IS NOT NULL
+             ORDER BY sort_key, title_sort
+             LIMIT ?1"
+        )
+    } else {
+        format!(
+            "{EVENT_SELECT} FROM biblical_events
+             WHERE start_year IS NOT NULL
+             ORDER BY start_year, title_sort
+             LIMIT ?1"
+        )
+    };
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![lim], map_event_row)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

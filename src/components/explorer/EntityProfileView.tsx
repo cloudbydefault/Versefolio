@@ -8,10 +8,10 @@ import type {
 import type { ResearchTabsApi } from "../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../hooks/useVersefolioApp";
 import {
-  THEOGRAPHIC_CHRONOLOGY_LABEL,
-  formatTheographicYear,
-  formatTheographicYearRange,
-} from "../../lib/theographicYears";
+  CHRONOLOGY_JONES_LABEL,
+  formatAstronomicalYear,
+  formatAstronomicalYearRange,
+} from "../../lib/historicalDate";
 import { SourceDescription } from "./SourceDescription";
 import { Button } from "../ui";
 
@@ -31,7 +31,7 @@ export function PersonProfileView({
     void api.referencePersonDetail(entityId).then(setDetail);
   }, [entityId]);
   if (!detail) return <p className="vf-muted">Loading person…</p>;
-  const years = formatTheographicYearRange(detail.birth_year, detail.death_year);
+  const years = formatAstronomicalYearRange(detail.birth_year, detail.death_year);
   const theographic = entityId.startsWith("theo_");
   return (
     <ReferenceProfileShell
@@ -40,7 +40,11 @@ export function PersonProfileView({
       description={detail.description}
       aliases={detail.aliases}
       years={years}
-      yearsNote={theographic ? THEOGRAPHIC_CHRONOLOGY_LABEL : undefined}
+      yearsNote={
+        theographic
+          ? `${CHRONOLOGY_JONES_LABEL} ISO astronomical years. minYear/maxYear (if shown elsewhere) are verse ranges, not birth/death.`
+          : undefined
+      }
       sourceAttribution={theographic ? "Theographic Bible Metadata" : undefined}
       scriptureRefs={detail.scripture_refs}
       app={app}
@@ -106,7 +110,7 @@ export function EventProfileView({
     void api.referenceEventDetail(entityId).then(setDetail);
   }, [entityId]);
   if (!detail) return <p className="vf-muted">Loading event…</p>;
-  const years = formatEventYears(detail);
+  const years = formatEventYearsTraditional(detail);
   return (
     <ReferenceProfileShell
       title={detail.title}
@@ -114,7 +118,7 @@ export function EventProfileView({
       description={detail.description}
       aliases={[]}
       years={years}
-      yearsNote={THEOGRAPHIC_CHRONOLOGY_LABEL}
+      yearsNote={CHRONOLOGY_JONES_LABEL}
       sourceAttribution="Theographic Bible Metadata"
       scriptureRefs={[]}
       app={app}
@@ -124,11 +128,12 @@ export function EventProfileView({
   );
 }
 
-function formatEventYears(detail: ReferenceEventDetail): string | undefined {
-  if (detail.start_year == null && detail.end_year == null) return undefined;
-  const start = formatTheographicYear(detail.start_year);
-  if (detail.end_year == null || detail.end_year === detail.start_year) return start;
-  return `${start} – ${formatTheographicYear(detail.end_year)}`;
+function formatEventYearsTraditional(detail: ReferenceEventDetail): string | undefined {
+  if (detail.start_year != null) {
+    return formatAstronomicalYear(detail.start_year);
+  }
+  if (detail.start_date_raw) return detail.start_date_raw;
+  return undefined;
 }
 
 function ReferenceProfileShell({

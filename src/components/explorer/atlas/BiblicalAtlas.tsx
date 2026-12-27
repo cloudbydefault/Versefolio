@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { clusterMapPoints, clusterCellSize } from "../../../lib/atlas/cluster";
 import {
-  collides,
+  layoutScreenLabels,
+  type ScreenLabel,
+} from "../../../lib/atlas/atlasScreenLabels";
+import {
   placeLabelEligible,
   sortPlacesForLabels,
   type LabelBox,
@@ -12,17 +15,22 @@ import {
 import { ATLAS_PRESETS } from "../../../lib/atlas/presets";
 import { scaleBarLabel } from "../../../lib/atlas/scaleBar";
 import {
-  MAP_LABEL_PX,
-  MAP_MARKER_RADIUS,
-  mapLayerToScreen,
-} from "../../../lib/mapProjection";
+  layerToScreen,
+  lonLatToLayer,
+  presetBounds,
+  viewTransformForBounds,
+  type LonLatBounds,
+} from "../../../lib/atlas/atlasViewTransform";
+import { MAP_LABEL_PX, MAP_MARKER_RADIUS } from "../../../lib/mapProjection";
 import type { ReferencePlaceMapPoint } from "../../../types";
 import type { ResearchTabsApi } from "../../../hooks/useResearchTabs";
 import type { useVersefolioApp } from "../../../hooks/useVersefolioApp";
 import { MapPlacePanel } from "./MapPlacePanel";
 
-const WIDTH = 920;
-const HEIGHT = 520;
+const DEFAULT_MAP_W = 920;
+const DEFAULT_MAP_H = 520;
+const GEO_HYDRO_LABEL_PX = 12;
+const GEO_REGION_LABEL_PX = 13;
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 14;
 
@@ -43,38 +51,28 @@ type TerrainMeta = { bounds: [number, number, number, number] };
 
 type App = ReturnType<typeof useVersefolioApp>;
 
-function projectPoint(lon: number, lat: number, width: number, height: number) {
-  const proj = geoEquirectangular().fitSize([width, height], { type: "Sphere" });
-  const [x, y] = proj([lon, lat]) ?? [0, 0];
-  return { x, y };
-}
-
-function layerRectForBounds(
-  bounds: [number, number, number, number],
-  width: number,
-  height: number,
-) {
-  const proj = geoEquirectangular().fitSize([width, height], { type: "Sphere" });
-  const [minLon, minLat, maxLon, maxLat] = bounds;
-  const [x0, y0] = proj([minLon, maxLat]) ?? [0, 0];
-  const [x1, y1] = proj([maxLon, minLat]) ?? [0, 0];
-  return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
-}
-
 export function BiblicalAtlas({
   focusPlaceId,
   tabs,
   app,
+  placesOverride,
+  snapshotMode,
 }: {
   focusPlaceId?: string | null;
   tabs: ResearchTabsApi;
   app?: App;
+  /** Test/snapshot harness: skip Tauri place fetch. */
+  placesOverride?: ReferencePlaceMapPoint[] | null;
+  snapshotMode?: boolean;
 }) {
   const [points, setPoints] = useState<ReferencePlaceMapPoint[]>([]);
   const [worldLayers, setWorldLayers] = useState<BaseLayers | null>(null);
   const [regionLayers, setRegionLayers] = useState<BaseLayers | null>(null);
   const [overlays, setOverlays] = useState<OverlayLayers | null>(null);
   const [terrainMeta, setTerrainMeta] = useState<TerrainMeta | null>(null);
+  const [terrainAvailable, setTerrainAvailable] = useState(false);
+  const [mapW, setMapW] = useState(DEFAULT_MAP_W);
+  const [mapH, setMapH] = useState(DEFAULT_MAP_H);
   const [busy, setBusy] = useState(true);
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
@@ -85,7 +83,7 @@ export function BiblicalAtlas({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [studyPlaceIds, setStudyPlaceIds] = useState<Set<string>>(new Set());
   const [layerVis, setLayerVis] = useState({
-    terrain: true,
+    terrain: false,
     hydro: true,
     places: true,
     placeNames: true,
@@ -94,10 +92,33 @@ export function BiblicalAtlas({
   });
   const [fullscreen, setFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapShellRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
 
   useEffect(() => {
+    const el = mapShellRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      setMapW(Math.max(480, Math.floor(rect.width)));
+      setMapH(Math.max(320, Math.floor(rect.height)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (placesOverride) {
+      setPoints(placesOverride);
+    }
+  }, [placesOverride]);
+
+  useEffect(() => {
     void Promise.all([
+      fetch("/map/MANIFEST.json")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
       api.referencePlacesMapPoints(1500),
       fetch("/map/atlas/world/ne_110m_land.geojson").then((r) => r.json()),
       fetch("/map/atlas/world/ne_110m_ocean.geojson").then((r) => r.json()),
@@ -129,6 +150,7 @@ export function BiblicalAtlas({
         .catch(() => null),
     ]).then(
       ([
+        manifest,
         rows,
         land,
         ocean,
@@ -143,7 +165,9 @@ export function BiblicalAtlas({
         regions,
         tMeta,
       ]) => {
-        setPoints(rows);
+        const terrainOn = manifest?.terrain_built === true;
+        setTerrainAvailable(terrainOn);
+        if (!placesOverride) setPoints(rows);
         setWorldLayers({ land, ocean, rivers, lakes });
         if (rLand && rOcean) {
           setRegionLayers({
@@ -158,11 +182,11 @@ export function BiblicalAtlas({
           hydroLabels: hydro,
           biblicalRegions: regions,
         });
-        if (tMeta?.bounds) setTerrainMeta({ bounds: tMeta.bounds });
+        if (terrainOn && tMeta?.bounds) setTerrainMeta({ bounds: tMeta.bounds });
         setBusy(false);
       },
     );
-  }, []);
+  }, [placesOverride]);
 
   useEffect(() => {
     if (focusPlaceId) setSelectedId(focusPlaceId);
@@ -198,8 +222,8 @@ export function BiblicalAtlas({
   }, [app?.selectedRefs]);
 
   const projection = useMemo(
-    () => geoEquirectangular().fitSize([WIDTH, HEIGHT], { type: "Sphere" }),
-    [],
+    () => geoEquirectangular().fitSize([mapW, mapH], { type: "Sphere" }),
+    [mapW, mapH],
   );
   const path = useMemo(() => geoPath(projection), [projection]);
 
@@ -211,44 +235,42 @@ export function BiblicalAtlas({
     return src.filter((p) => layerVis.uncertain || p.confidence == null || p.confidence >= 0.5);
   }, [points, searchHits, layerVis.uncertain]);
 
-  const fitToPreset = useCallback((presetId: string) => {
-    const p = ATLAS_PRESETS.find((x) => x.id === presetId) ?? ATLAS_PRESETS[0]!;
-    const pad = 16;
-    const w = p.lon.max - p.lon.min;
-    const h = p.lat.max - p.lat.min;
-    const sx = (WIDTH - pad * 2) / (w / 360) / WIDTH;
-    const sy = (HEIGHT - pad * 2) / (h / 180) / HEIGHT;
-    const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy) * 1.9));
-    const cx = (p.lon.min + p.lon.max) / 2;
-    const cy = (p.lat.min + p.lat.max) / 2;
-    const center = projectPoint(cx, cy, WIDTH, HEIGHT);
-    setScale(nextScale);
-    setTx(WIDTH / 2 - center.x * nextScale);
-    setTy(HEIGHT / 2 - center.y * nextScale);
-  }, []);
+  const applyViewTransform = useCallback(
+    (bounds: LonLatBounds, pad: number, maxScaleCap: number = MAX_SCALE) => {
+      const t = viewTransformForBounds(projection, bounds, mapW, mapH, pad);
+      setScale(Math.min(maxScaleCap, Math.max(MIN_SCALE, t.scale)));
+      setTx(t.tx);
+      setTy(t.ty);
+    },
+    [projection, mapW, mapH],
+  );
 
-  const fitToPlaces = useCallback((list: ReferencePlaceMapPoint[]) => {
-    if (list.length === 0) return;
-    const lons = list.map((p) => p.longitude);
-    const lats = list.map((p) => p.latitude);
-    const minLon = Math.min(...lons);
-    const maxLon = Math.max(...lons);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const pad = 12;
-    const w = Math.max(0.8, maxLon - minLon);
-    const h = Math.max(0.8, maxLat - minLat);
-    const sx = (WIDTH - pad * 2) / (w / 360) / WIDTH;
-    const sy = (HEIGHT - pad * 2) / (h / 180) / HEIGHT;
-    const cap = list.length === 1 ? 5.5 : MAX_SCALE;
-    const nextScale = Math.min(cap, Math.max(MIN_SCALE, Math.min(sx, sy) * 2.2));
-    const cx = (minLon + maxLon) / 2;
-    const cy = (minLat + maxLat) / 2;
-    const center = projectPoint(cx, cy, WIDTH, HEIGHT);
-    setScale(nextScale);
-    setTx(WIDTH / 2 - center.x * nextScale);
-    setTy(HEIGHT / 2 - center.y * nextScale);
-  }, []);
+  const fitToPreset = useCallback(
+    (presetId: string) => {
+      const p = ATLAS_PRESETS.find((x) => x.id === presetId) ?? ATLAS_PRESETS[0]!;
+      applyViewTransform(presetBounds(p), 18);
+    },
+    [applyViewTransform],
+  );
+
+  const fitToPlaces = useCallback(
+    (list: ReferencePlaceMapPoint[]) => {
+      if (list.length === 0) return;
+      const lons = list.map((p) => p.longitude);
+      const lats = list.map((p) => p.latitude);
+      const padLon = list.length === 1 ? 0.45 : 0.2;
+      const padLat = list.length === 1 ? 0.35 : 0.15;
+      const bounds: LonLatBounds = {
+        minLon: Math.min(...lons) - padLon,
+        maxLon: Math.max(...lons) + padLon,
+        minLat: Math.min(...lats) - padLat,
+        maxLat: Math.max(...lats) + padLat,
+      };
+      const cap = list.length === 1 ? 6 : MAX_SCALE;
+      applyViewTransform(bounds, 14, cap);
+    },
+    [applyViewTransform],
+  );
 
   useEffect(() => {
     if (!busy && !focusPlaceId) fitToPreset("world");
@@ -260,60 +282,170 @@ export function BiblicalAtlas({
     if (p) fitToPlaces([p]);
   }, [focusPlaceId, busy, points, fitToPlaces]);
 
+  useEffect(() => {
+    if (!snapshotMode) return;
+    (window as unknown as { __ATLAS_SNAPSHOT__?: Record<string, unknown> }).__ATLAS_SNAPSHOT__ = {
+      applyPreset: (id: string) => fitToPreset(id),
+      selectPlaceByQuery: (q: string) => {
+        const needle = q.trim().toLowerCase();
+        const hit = points.find((p) => p.display_name.toLowerCase().includes(needle));
+        if (hit) {
+          setSelectedId(hit.id);
+          fitToPlaces([hit]);
+        }
+      },
+    };
+  }, [snapshotMode, fitToPreset, fitToPlaces, points]);
+
   const screenItems = useMemo(() => {
-    return displayPoints.map((place) => {
-      const { x, y } = projectPoint(place.longitude, place.latitude, WIDTH, HEIGHT);
-      const { sx, sy } = mapLayerToScreen(x, y, tx, ty, scale);
-      return { place, sx, sy };
-    });
-  }, [displayPoints, tx, ty, scale]);
+    const pad = 40;
+    return displayPoints
+      .map((place) => {
+        const { x, y } = lonLatToLayer(projection, place.longitude, place.latitude);
+        const { sx, sy } = layerToScreen(x, y, tx, ty, scale);
+        return { place, sx, sy };
+      })
+      .filter(
+        ({ sx, sy }) =>
+          sx >= -pad && sx <= mapW + pad && sy >= -pad && sy <= mapH + pad,
+      );
+  }, [displayPoints, projection, tx, ty, scale, mapW, mapH]);
 
   const clustered = useMemo(
     () => clusterMapPoints(screenItems, clusterCellSize(scale)),
     [screenItems, scale],
   );
 
-  const labelBoxes: LabelBox[] = [];
-  const placeLabels = useMemo(() => {
-    if (!layerVis.placeNames) return [];
-    const candidates = sortPlacesForLabels(displayPoints);
-    const out: { place: ReferencePlaceMapPoint; sx: number; sy: number; text: string }[] = [];
-    const searchActive = search.trim().length > 0;
-    for (const place of candidates) {
-      const screen = screenItems.find((s) => s.place.id === place.id);
-      if (!screen) continue;
-      if (
-        !placeLabelEligible(place, scale, {
-          selectedId,
-          hoveredId,
-          searchActive,
-          studyIds: studyPlaceIds,
-        })
-      ) {
-        continue;
-      }
-      const text = place.display_name;
-      const w = text.length * (MAP_LABEL_PX * 0.55);
-      const box: LabelBox = { x: screen.sx + 8, y: screen.sy - MAP_LABEL_PX - 2, w, h: MAP_LABEL_PX + 4 };
-      if (collides(box, labelBoxes)) continue;
-      labelBoxes.push(box);
-      out.push({ place, sx: screen.sx, sy: screen.sy, text });
-      if (out.length >= 28) break;
+  const screenLabels = useMemo((): ScreenLabel[] => {
+    const placed: LabelBox[] = [];
+    const positions = new Map<string, { sx: number; sy: number }>();
+    const candidates: Omit<ScreenLabel, "sx" | "sy">[] = [];
+    const inView = (sx: number, sy: number) =>
+      sx >= -60 && sx <= mapW + 60 && sy >= -30 && sy <= mapH + 30;
+
+    if (layerVis.hydro && overlays && scale >= 1.35) {
+      overlays.hydroLabels.features.forEach((f, i) => {
+        if (f.geometry?.type !== "Point") return;
+        const [lon, lat] = f.geometry.coordinates as [number, number];
+        const { x, y } = lonLatToLayer(projection, lon, lat);
+        const { sx, sy } = layerToScreen(x, y, tx, ty, scale);
+        if (!inView(sx, sy)) return;
+        const name = (f.properties as { name?: string })?.name ?? "";
+        if (!name) return;
+        const id = `hydro:${i}`;
+        positions.set(id, { sx, sy });
+        candidates.push({
+          id,
+          text: name,
+          priority: 28,
+          fontSize: GEO_HYDRO_LABEL_PX,
+          className: "atlas-map__hydro-label",
+        });
+      });
     }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- labelBoxes mutated per render pass
-  }, [displayPoints, screenItems, scale, selectedId, hoveredId, search, studyPlaceIds, layerVis.placeNames]);
+    if (layerVis.regions && overlays && scale >= 2) {
+      overlays.biblicalRegions.features.forEach((f, i) => {
+        if (f.geometry?.type !== "Point") return;
+        const [lon, lat] = f.geometry.coordinates as [number, number];
+        const { x, y } = lonLatToLayer(projection, lon, lat);
+        const { sx, sy } = layerToScreen(x, y, tx, ty, scale);
+        if (!inView(sx, sy)) return;
+        const name = (f.properties as { name?: string })?.name ?? "";
+        if (!name) return;
+        const id = `region:${i}`;
+        positions.set(id, { sx, sy });
+        candidates.push({
+          id,
+          text: name,
+          priority: 22,
+          fontSize: GEO_REGION_LABEL_PX,
+          className: "atlas-map__region-label",
+        });
+      });
+    }
+    const geo = layoutScreenLabels(candidates, positions, placed, {
+      offsetX: 0,
+      offsetY: 2,
+      maxLabels: 11,
+    });
+
+    const placeCandidates: Omit<ScreenLabel, "sx" | "sy">[] = [];
+    if (layerVis.placeNames) {
+      const searchActive = search.trim().length > 0;
+      for (const place of sortPlacesForLabels(displayPoints)) {
+        const screen = screenItems.find((s) => s.place.id === place.id);
+        if (!screen) continue;
+        if (
+          !placeLabelEligible(place, scale, {
+            selectedId,
+            hoveredId,
+            searchActive,
+            studyIds: studyPlaceIds,
+          })
+        ) {
+          continue;
+        }
+        let priority = place.label_priority ?? 10;
+        if (studyPlaceIds.has(place.id)) priority += 40;
+        if (place.id === hoveredId) priority += 25;
+        if (place.id === selectedId) priority += 80;
+        positions.set(place.id, { sx: screen.sx, sy: screen.sy });
+        placeCandidates.push({
+          id: place.id,
+          text: place.display_name,
+          priority,
+          fontSize: MAP_LABEL_PX,
+          className:
+            place.id === selectedId
+              ? "atlas-map__marker-label--focus"
+              : "atlas-map__marker-label",
+        });
+      }
+    }
+    const places = layoutScreenLabels(placeCandidates, positions, placed, {
+      offsetX: MAP_MARKER_RADIUS.normal + 5,
+      offsetY: -5,
+      maxLabels: 26,
+    });
+    return [...geo, ...places];
+  }, [
+    overlays,
+    layerVis.hydro,
+    layerVis.regions,
+    layerVis.placeNames,
+    projection,
+    scale,
+    tx,
+    ty,
+    mapW,
+    mapH,
+    displayPoints,
+    screenItems,
+    selectedId,
+    hoveredId,
+    search,
+    studyPlaceIds,
+  ]);
 
   const centerLat = useMemo(() => {
-    const cx = (WIDTH / 2 - tx) / scale;
-    const cy = (HEIGHT / 2 - ty) / scale;
+    const cx = (mapW / 2 - tx) / scale;
+    const cy = (mapH / 2 - ty) / scale;
     const inv = projection.invert?.([cx, cy]);
     return inv?.[1] ?? 32;
-  }, [projection, tx, ty, scale]);
+  }, [projection, tx, ty, scale, mapW, mapH]);
 
-  const terrainRect = terrainMeta
-    ? layerRectForBounds(terrainMeta.bounds, WIDTH, HEIGHT)
-    : null;
+  const terrainRect = useMemo(() => {
+    if (!terrainAvailable || !terrainMeta) return null;
+    const [minLon, minLat, maxLon, maxLat] = terrainMeta.bounds;
+    const tl = lonLatToLayer(projection, minLon, maxLat);
+    const br = lonLatToLayer(projection, maxLon, minLat);
+    return {
+      x: Math.min(tl.x, br.x),
+      y: Math.min(tl.y, br.y),
+      w: Math.abs(br.x - tl.x),
+      h: Math.abs(br.y - tl.y),
+    };
+  }, [terrainAvailable, terrainMeta, projection]);
 
   const transform = `translate(${tx},${ty}) scale(${scale})`;
 
@@ -386,7 +518,7 @@ export function BiblicalAtlas({
       <div className="biblical-atlas__layers" role="group" aria-label="Map layers">
         {(
           [
-            ["terrain", "Terrain"],
+            ...(terrainAvailable ? ([["terrain", "Terrain"]] as const) : []),
             ["hydro", "Rivers & seas"],
             ["places", "Places"],
             ["placeNames", "Place names"],
@@ -408,9 +540,11 @@ export function BiblicalAtlas({
         {busy ? (
           <p className="vf-muted">Loading atlas…</p>
         ) : (
+          <div ref={mapShellRef} className="biblical-atlas__map-shell">
           <svg
             className="biblical-atlas__svg"
-            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            viewBox={`0 0 ${mapW} ${mapH}`}
+            preserveAspectRatio="none"
             role="img"
             aria-label="Biblical atlas map"
             onWheel={(e) => {
@@ -435,6 +569,13 @@ export function BiblicalAtlas({
             }}
           >
             <g transform={transform}>
+              <rect
+                className="atlas-map__ocean-bg"
+                x={0}
+                y={0}
+                width={mapW}
+                height={mapH}
+              />
               {layerVis.terrain && terrainRect && (
                 <image
                   href="/map/atlas/terrain-biblical.webp"
@@ -442,13 +583,12 @@ export function BiblicalAtlas({
                   y={terrainRect.y}
                   width={terrainRect.w}
                   height={terrainRect.h}
-                  opacity={0.55}
+                  opacity={0.5}
                   preserveAspectRatio="none"
                 />
               )}
               {activeBase && (
                 <>
-                  <path className="atlas-map__ocean" d={path(activeBase.ocean) ?? ""} />
                   <path className="atlas-map__land" d={path(activeBase.land) ?? ""} />
                   {layerVis.hydro && (
                     <>
@@ -461,31 +601,6 @@ export function BiblicalAtlas({
                   )}
                 </>
               )}
-              {layerVis.regions &&
-                overlays?.biblicalRegions.features.map((f, i) => {
-                  const coords = f.geometry?.type === "Point" ? f.geometry.coordinates : null;
-                  if (!coords) return null;
-                  const { x, y } = projectPoint(coords[0], coords[1], WIDTH, HEIGHT);
-                  const name = (f.properties as { name?: string })?.name ?? "";
-                  if (scale < 1.4) return null;
-                  return (
-                    <text key={i} x={x} y={y} className="atlas-map__region-label">
-                      {name}
-                    </text>
-                  );
-                })}
-              {layerVis.hydro &&
-                overlays?.hydroLabels.features.map((f, i) => {
-                  const coords = f.geometry?.type === "Point" ? f.geometry.coordinates : null;
-                  if (!coords) return null;
-                  const { x, y } = projectPoint(coords[0], coords[1], WIDTH, HEIGHT);
-                  const name = (f.properties as { name?: string })?.name ?? "";
-                  return (
-                    <text key={i} x={x} y={y} className="atlas-map__hydro-label">
-                      {name}
-                    </text>
-                  );
-                })}
             </g>
             {layerVis.places && (
               <g className="atlas-map__markers">
@@ -541,27 +656,35 @@ export function BiblicalAtlas({
                 })}
               </g>
             )}
-            {layerVis.placeNames &&
-              placeLabels.map(({ place, sx, sy, text }) => (
-                <text
-                  key={place.id}
-                  x={sx + MAP_MARKER_RADIUS.focus + 4}
-                  y={sy - 4}
-                  className={
-                    place.id === selectedId ? "atlas-map__marker-label--focus" : "atlas-map__marker-label"
-                  }
-                  style={{ fontSize: MAP_LABEL_PX }}
-                >
-                  {text}
-                </text>
-              ))}
             <g className="atlas-map__scale">
-              <rect x={12} y={HEIGHT - 28} width={96} height={6} className="atlas-map__scale-bar" />
-              <text x={12} y={HEIGHT - 32} className="atlas-map__scale-text">
-                {scaleBarLabel(scale, centerLat, WIDTH)}
+              <rect
+                x={12}
+                y={mapH - 28}
+                width={96}
+                height={6}
+                className="atlas-map__scale-bar"
+              />
+              <text x={12} y={mapH - 32} className="atlas-map__scale-text">
+                {scaleBarLabel(scale, centerLat, mapW)}
               </text>
             </g>
           </svg>
+          <div className="atlas-map__label-overlay" aria-hidden>
+            {screenLabels.map((lbl) => (
+              <span
+                key={lbl.id}
+                className={lbl.className}
+                style={{
+                  left: lbl.sx,
+                  top: lbl.sy,
+                  fontSize: `${lbl.fontSize}px`,
+                }}
+              >
+                {lbl.text}
+              </span>
+            ))}
+          </div>
+          </div>
         )}
         <aside className="biblical-atlas__legend" aria-label="Map legend">
           <p className="vf-small">

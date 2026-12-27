@@ -26,7 +26,7 @@ describe("atlas cluster", () => {
   });
 
   it("dissolves clusters when cell size is zero", () => {
-    expect(clusterCellSize(4)).toBe(0);
+    expect(clusterCellSize(5)).toBe(0);
     const c = clusterMapPoints([pt("a", 0, 0), pt("b", 4, 4)], 0);
     expect(c).toHaveLength(2);
   });

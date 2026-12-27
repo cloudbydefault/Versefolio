@@ -186,10 +186,16 @@ pub fn reference_timeline_periods(
 #[tauri::command]
 pub fn reference_timeline_events(
     limit: Option<u32>,
+    narrative: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ReferenceEventDetail>, String> {
     let reference = state.reference.lock().unwrap();
-    timeline_events(&reference, limit.unwrap_or(200)).map_err(|e| e.to_string())
+    timeline_events(
+        &reference,
+        limit.unwrap_or(200),
+        narrative.unwrap_or(true),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

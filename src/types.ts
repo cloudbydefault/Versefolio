@@ -137,6 +137,12 @@ export interface ReferenceEventDetail {
   date_precision?: string | null;
   description?: string | null;
   period_id?: string | null;
+  start_date_raw?: string | null;
+  sort_key?: number | null;
+  duration_label?: string | null;
+  chronology_model?: string | null;
+  predecessor_title?: string | null;
+  part_of_title?: string | null;
 }
 
 export interface ReferencePlaceMapPoint {

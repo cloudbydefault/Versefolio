@@ -10,4 +10,4 @@ export function mapLayerToScreen(
 }
 
 export const MAP_MARKER_RADIUS = { normal: 4, focus: 7, stroke: 2 } as const;
-export const MAP_LABEL_PX = 13;
+export const MAP_LABEL_PX = 12;

@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const REFERENCE_SCHEMA_VERSION: i64 = 2;
+pub const REFERENCE_SCHEMA_VERSION: i64 = 3;
 
 pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
@@ -177,8 +177,11 @@ pub fn migrate_reference(conn: &Connection) -> AppResult<()> {
             |r| r.get(0),
         )
         .unwrap_or(0);
-    if ver < REFERENCE_SCHEMA_VERSION {
+    if ver < 2 {
         reference_migrate_v2(conn)?;
+    }
+    if ver < REFERENCE_SCHEMA_VERSION {
+        reference_migrate_v3(conn)?;
         conn.execute(
             "UPDATE schema_meta SET value=?1 WHERE key='reference_schema_version'",
             [REFERENCE_SCHEMA_VERSION.to_string()],
@@ -231,6 +234,29 @@ fn reference_migrate_v2(conn: &Connection) -> AppResult<()> {
                     &format!("ALTER TABLE {table} ADD COLUMN {col}"),
                     [],
                 )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn reference_migrate_v3(conn: &Connection) -> AppResult<()> {
+    for (table, cols) in [(
+        "biblical_events",
+        "start_date_raw TEXT, sort_key REAL, range_approximate INTEGER NOT NULL DEFAULT 0, predecessor_title TEXT, part_of_title TEXT, chronology_model TEXT NOT NULL DEFAULT 'jones_traditional'",
+    )] {
+        for col in cols.split(", ") {
+            let name = col.split_whitespace().next().unwrap_or("");
+            let exists: bool = conn
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name=?1"),
+                    [name],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap_or(0)
+                != 0;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE {table} ADD COLUMN {col}"), [])?;
             }
         }
     }

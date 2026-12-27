@@ -431,8 +431,11 @@ export const api = {
     }),
   referenceTimelinePeriods: () =>
     invoke<ReferenceHistoricalPeriod[]>("reference_timeline_periods"),
-  referenceTimelineEvents: (limit?: number) =>
-    invoke<ReferenceEventDetail[]>("reference_timeline_events", { limit: limit ?? null }),
+  referenceTimelineEvents: (limit?: number, narrative?: boolean) =>
+    invoke<ReferenceEventDetail[]>("reference_timeline_events", {
+      limit: limit ?? null,
+      narrative: narrative ?? true,
+    }),
   spacesAddReferenceItem: (
     spaceId: string,
     referenceKind: string,

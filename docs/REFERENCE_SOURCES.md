@@ -13,6 +13,8 @@ Helper script (network): `scripts/acquire-reference.sh`
 
 Run `npm run build:reference` after sources are present. `npm run package:app` runs `verify:reference` only — it does not rebuild.
 
+**Reference fingerprint (bundled DB):** `0.4.0-beta.1-atlas-timeline-1` (schema v3 event chronology fields). Event/people years: Theographic ISO astronomical (Jones); verse `yearNum` is separate — `docs/CHRONOLOGY_AUDIT.md`.
+
 ## Offline atlas (Natural Earth)
 
 | Dataset | Acquire |

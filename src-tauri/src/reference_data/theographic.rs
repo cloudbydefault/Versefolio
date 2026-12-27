@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::reference_data::openbible::parse_openbible_ref;
+use crate::reference_data::theographic_chronology::parse_start_date;
 use rusqlite::{params, Connection};
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
@@ -236,23 +237,45 @@ fn import_events_csv(conn: &Connection, path: &Path) -> AppResult<(u64, u64)> {
         }
         let id = format!("theo_event:{event_id}");
         let title = rec.get(0).unwrap_or("").trim().to_string();
-        let start = rec.get(2).unwrap_or("").trim().parse::<i64>().ok();
+        let start_raw = rec.get(2).unwrap_or("").trim();
+        let parsed = parse_start_date(start_raw);
         let duration = rec.get(3).unwrap_or("").trim();
+        let predecessor = rec.get(4).unwrap_or("").trim();
+        let part_of = rec.get(7).unwrap_or("").trim();
         let notes = rec.get(12).unwrap_or("").trim();
+        let sort_key = rec.get(15).unwrap_or("").trim().parse::<f64>().ok();
+        let precision = match parsed.precision {
+            crate::reference_data::theographic_chronology::DatePrecision::CalendarDay => {
+                "calendar_day"
+            }
+            crate::reference_data::theographic_chronology::DatePrecision::ApproximateYear => {
+                "approximate_year"
+            }
+            crate::reference_data::theographic_chronology::DatePrecision::YearAstronomical => {
+                "astronomical_year"
+            }
+            crate::reference_data::theographic_chronology::DatePrecision::Unknown => "unknown",
+        };
         tx.execute(
             "INSERT OR REPLACE INTO biblical_events (
                 id, source_dataset, source_event_id, title, title_sort,
-                start_year, end_year, date_precision, duration_label, description, chronology_note
-             ) VALUES (?1,'theographic',?2,?3,?4,?5,NULL,'theographic_year',?6,?7,?8)",
+                start_year, end_year, date_precision, duration_label, description, chronology_note,
+                start_date_raw, sort_key, range_approximate, predecessor_title, part_of_title, chronology_model
+             ) VALUES (?1,'theographic',?2,?3,?4,?5,NULL,?6,?7,?8,?9,?10,?11,0,?12,?13,'jones_traditional')",
             params![
                 id,
                 event_id,
                 title,
                 norm(&title),
-                start,
+                parsed.astronomical_year,
+                precision,
                 duration,
                 notes,
-                "Theographic chronological model; not universal historical dating."
+                "Floyd Nolen Jones chronology via Theographic (ISO astronomical years).",
+                start_raw,
+                sort_key,
+                predecessor,
+                part_of,
             ],
         )?;
         if let Some(verses) = rec.get(8) {

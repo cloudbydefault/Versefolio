@@ -495,6 +495,12 @@ pub struct ReferenceEventDetail {
     pub date_precision: Option<String>,
     pub description: Option<String>,
     pub period_id: Option<String>,
+    pub start_date_raw: Option<String>,
+    pub sort_key: Option<f64>,
+    pub duration_label: Option<String>,
+    pub chronology_model: Option<String>,
+    pub predecessor_title: Option<String>,
+    pub part_of_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
