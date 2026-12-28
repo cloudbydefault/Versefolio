@@ -1,7 +1,7 @@
 {
   "name": "versefolio",
   "private": true,
-  "version": "0.4.0-beta.1",
+  "version": "0.4.0-beta.2",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -22,6 +22,7 @@
     "install:atlas-browser": "PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium",
     "package:app": "npm run verify:corpus && npm run verify:reference && npm run verify:map && npm run verify:resource-sizes && npm run build && npm run tauri build",
     "package:app:bundle": "npm run verify:corpus && npm run verify:reference && npm run verify:map && npm run verify:resource-sizes && npm run build && env -u CARGO_TARGET_DIR npm run tauri -- build --bundles app",
+    "package:macos:release": "bash scripts/package-macos-release.sh",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

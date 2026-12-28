@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NESTED_APP="$ROOT/src-tauri/src-tauri/target/release/bundle/macos/Versefolio.app"
 TARGET_APP="$ROOT/src-tauri/target/release/bundle/macos/Versefolio.app"
-RELEASE_APP="$ROOT/release/0.4.0-beta.1/Versefolio.app"
+RELEASE_APP="$ROOT/release/$(node -p "require('./package.json').version")/Versefolio.app"
 pick_newest_app() {
   local best="" t
   for t in "$@"; do

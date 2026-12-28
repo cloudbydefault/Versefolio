@@ -8,7 +8,7 @@ Versefolio application **source code** is licensed under the [MIT License](LICEN
 
 Versefolio is a local-first desktop app for searching Scripture, reading multiple editions, studying original languages and Strong’s lexicon data, organizing personal research in nested Spaces, and exploring biblical people, places, events, maps, and timelines — without sending your notes or queries to the cloud.
 
-**Current version:** `0.4.0-beta.1` (public beta). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
+**Current version:** `0.4.0-beta.2` (public beta). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
 
 **Description:** Offline-first Bible research workspace for macOS — advanced Scripture search, original languages, Strong’s lexicon, personal research Spaces, biblical geography (Natural Earth atlas), and Jones/Theographic timeline — without cloud accounts or runtime network access.
 
@@ -67,9 +67,9 @@ Optional **LSG Strong’s overlays** can be generated locally for development; t
 
 ### From GitHub Releases (macOS Apple Silicon)
 
-1. Open [Releases](https://github.com/cloudbydefault/Versefolio/releases) and download the **v0.4.0-beta.1** pre-release asset (`.dmg` or `.zip` of `Versefolio.app`) if provided.
-2. Verify the published **SHA-256** checksum against the release notes.
-3. Open the app once; if macOS reports an unidentified developer, use **System Settings → Privacy & Security** to allow the app for this download — do not disable Gatekeeper globally. This beta is **adhoc-signed and not notarized**.
+1. Open [Releases](https://github.com/cloudbydefault/Versefolio/releases) and download **`Versefolio_0.4.0-beta.2_macos_aarch64.app.zip`** (or the current pre-release ZIP).
+2. Verify **SHA-256** using `SHA256SUMS.txt` from the same release (see `docs/RELEASE_NOTES-0.4.0-beta.2.md`).
+3. Expand the ZIP and open `Versefolio.app`. This beta is **adhoc-signed and not notarized**. Use **Open** from the context menu on first launch, or **Privacy & Security → Open Anyway** when macOS offers it — do **not** disable Gatekeeper globally or strip quarantine. If macOS says the app is **“damaged”**, verify the checksum and re-download (beta.1 had a packaging signature defect fixed in beta.2).
 
 If no binary asset is attached, build from source (below). Bundled Scripture and reference databases are **not** in Git; the release pipeline builds them from documented sources.
 
@@ -128,7 +128,7 @@ Local builds are **adhoc-signed** and **not notarized**. Apple Developer ID dist
 - 18 OpenBible cross-reference edges marked unresolved (cross-book ranges) — `docs/UNRESOLVED_CROSS_REFERENCES.md`
 - Map shows modern physical geography, not ancient borders
 - TIPNR and Theographic identities are not auto-merged
-- **0.4.0-beta.1** ships **adhoc-signed**, **not notarized** macOS builds; Apple Developer ID distribution is deferred
+- **0.4.0-beta.2** ships **adhoc-signed**, **not notarized** macOS builds; Apple Developer ID + notarization are required for frictionless first-open without **Open Anyway**
 - Release binaries bundle licensed datasets documented in `docs/DATA_LICENSING.md`; **LSG Strong’s JSONL overlays are not redistributed**
 - Illustrated Scripture, printable books, and AI features remain **out of scope** for this beta (development frozen at `0.4.0-beta.1`)
 

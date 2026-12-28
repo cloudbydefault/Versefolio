@@ -2,6 +2,14 @@
 
 All notable changes to the Versefolio **application** are documented here. Dataset pins and corpus rebuilds are recorded in `data/sources/*/ACQUISITION.json` and `SOURCE_MANIFEST.json`.
 
+## [0.4.0-beta.2] — 2025-12-27
+
+### Fixed
+- macOS release ZIP: post-build ad hoc `codesign` seals bundle resources so Gatekeeper no longer reports “damaged” on download (v0.4.0-beta.1 used linker signing only).
+
+### Packaging
+- `npm run package:macos:release` — build, sign finalized `.app`, zip with `ditto`, verify signature after extraction.
+
 ## [0.4.0-beta.1] — 2025-12-14
 
 ### Added
