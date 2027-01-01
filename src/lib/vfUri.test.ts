@@ -15,5 +15,12 @@ describe("vf: uri parser", () => {
       chapter: 3,
       verse: 16,
     });
+    expect(parseVfUri("vf:scripture/LSG1910/John/3/16")).toEqual({
+      kind: "scripture",
+      editionId: "LSG1910",
+      osisId: "John",
+      chapter: 3,
+      verse: 16,
+    });
   });
 });

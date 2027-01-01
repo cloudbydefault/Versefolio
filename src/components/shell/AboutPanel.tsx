@@ -7,6 +7,7 @@ import { WorkspaceBackupPanel } from "./WorkspaceBackupPanel";
 import { ExportWorkspaceDialog } from "./ExportWorkspaceDialog";
 import type { SpaceSummary } from "../../types";
 import { Button } from "../ui";
+import { useAppUpdater } from "../../hooks/useAppUpdater";
 
 export function AboutPanel({
   init,
@@ -27,6 +28,11 @@ export function AboutPanel({
   const [diag, setDiag] = useState<LibraryDiagnostics | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagError, setDiagError] = useState<string | null>(null);
+
+  const updater = useAppUpdater({
+    autoCheck: true,
+    onRequireSaveFlush: onPrepareWorkspaceRestore,
+  });
 
   const loadDiagnostics = useCallback(() => {
     setDiagLoading(true);
@@ -96,6 +102,27 @@ export function AboutPanel({
       <dl>
         <dt>Application</dt>
         <dd>v{init.app_version}</dd>
+        <dt>Build commit</dt>
+        <dd style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}>
+          {init.build_git_commit}
+        </dd>
+        <dt>Build time (UTC)</dt>
+        <dd>{init.build_timestamp_utc}</dd>
+        <dt>Frontend bundle</dt>
+        <dd style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}>
+          {init.frontend_main_sha256}
+        </dd>
+        <dt>UI marker</dt>
+        <dd>{init.frontend_ui_marker}</dd>
+        <dt>Workspace schema</dt>
+        <dd>
+          v{init.workspace_schema_version}
+          {init.workspace_schema_version !== init.workspace_schema_target
+            ? ` (app targets v${init.workspace_schema_target})`
+            : null}
+        </dd>
+        <dt>Running executable</dt>
+        <dd style={{ wordBreak: "break-all", fontSize: 12 }}>{init.executable_path}</dd>
         <dt>Corpus</dt>
         <dd>{init.corpus_label}</dd>
         <dt>Demo fixture</dt>
@@ -171,6 +198,41 @@ export function AboutPanel({
       {diag?.source_zip_note && (
         <p style={{ marginTop: 16, fontSize: 12 }}>{diag.source_zip_note}</p>
       )}
+      <section className="library-panel" style={{ marginTop: 24 }} aria-labelledby="app-updates-heading">
+        <h3 id="app-updates-heading">Updates</h3>
+        <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+          Checks the public GitHub pre-release channel in the background. Installing an update backs up
+          your workspace first; unsaved note edits are flushed when possible.
+        </p>
+        {updater.message && (
+          <p className="library-annotations__message" role="status">
+            {updater.message}
+          </p>
+        )}
+        {updater.phase === "downloading" && (
+          <p role="status">Downloading… {updater.progress}%</p>
+        )}
+        {updater.update && updater.phase !== "downloading" && (
+          <p style={{ fontSize: 13 }}>
+            {updater.update.body?.slice(0, 280) ?? `Version ${updater.update.version} is ready.`}
+          </p>
+        )}
+        <div className="library-annotations__actions" style={{ marginTop: 8 }}>
+          <Button variant="ghost" size="sm" onClick={() => void updater.checkForUpdates(true)}>
+            Check for updates
+          </Button>
+          {updater.update && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={updater.phase === "downloading"}
+              onClick={() => void updater.downloadAndInstall()}
+            >
+              Download and restart…
+            </Button>
+          )}
+        </div>
+      </section>
       <WorkspaceBackupPanel
         onPrepareRestore={onPrepareWorkspaceRestore}
         onRestored={onWorkspaceRestored}

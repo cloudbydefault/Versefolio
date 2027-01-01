@@ -1,4 +1,5 @@
 pub mod annotation_operation;
+pub mod build_provenance;
 mod commands;
 mod bundled_resources;
 pub mod corpus;
@@ -24,12 +25,13 @@ use tauri::{Manager, RunEvent};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
-            dev_lifecycle::log_lifecycle(app, "setup_begin");
             let state = AppState::initialize(app)?;
             app.manage(state);
             app.manage(Arc::new(AnnotationOperationHub::new()));
-            dev_lifecycle::log_lifecycle(app, "setup_ok");
+            dev_lifecycle::log_lifecycle_msg(app.handle(), "setup_ok");
             Ok(())
         })
         .on_window_event(|_window, event| {
@@ -133,6 +135,29 @@ pub fn run() {
             commands::annotation_ops::annotation_operation_cancel,
             commands::annotation_ops::annotation_operation_status,
             commands::annotation_ops::annotation_operation_last_validation,
+            commands::prayer_journal::prayer_cards_list,
+            commands::prayer_journal::prayer_card_get,
+            commands::prayer_journal::prayer_card_create,
+            commands::prayer_journal::prayer_card_update,
+            commands::prayer_journal::prayer_card_set_archived,
+            commands::prayer_journal::prayer_card_delete,
+            commands::prayer_journal::prayer_item_create,
+            commands::prayer_journal::prayer_item_update,
+            commands::prayer_journal::prayer_item_set_answered,
+            commands::prayer_journal::prayer_item_delete,
+            commands::prayer_journal::prayer_journal_create,
+            commands::prayer_journal::prayer_journal_update,
+            commands::prayer_journal::prayer_journal_delete,
+            commands::prayer_journal::prayer_card_attach_scripture,
+            commands::prayer_journal::prayer_custom_themes_list,
+            commands::prayer_journal::prayer_custom_theme_create,
+            commands::prayer_journal::prayer_custom_theme_rename,
+            commands::prayer_journal::prayer_custom_theme_set_color,
+            commands::prayer_journal::prayer_custom_theme_usage,
+            commands::prayer_journal::prayer_custom_theme_delete,
+            commands::prayer_journal::scripture_parse_citations,
+            commands::prayer_journal::scripture_label_verse_refs,
+            commands::updater_cmds::updater_prepare_workspace_backup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

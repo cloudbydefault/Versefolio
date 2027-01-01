@@ -170,6 +170,8 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     }
   }, [activeSpaceId]);
 
+  const chapterLoadSeq = useRef(0);
+
   const loadChapter = useCallback(async (ed: string, book: string, ch: number) => {
     const verses = await api.readChapter(ed, book, ch);
     setChapterVerses(verses);
@@ -231,6 +233,7 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
 
   useEffect(() => {
     (async () => {
+      const bootSeq = ++chapterLoadSeq.current;
       try {
         const status = await api.init();
         setInit(status);
@@ -263,11 +266,15 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
           .editionHasTranslationStrong("LSG1910")
           .then(setEditionStrongAvailable)
           .catch(() => setEditionStrongAvailable(false));
-        await loadChapter(status.default_edition_id, startBook, startChapter);
+        if (bootSeq === chapterLoadSeq.current) {
+          await loadChapter(status.default_edition_id, startBook, startChapter);
+        }
       } catch (e) {
         setError(String(e));
       } finally {
-        setLoading(false);
+        if (bootSeq === chapterLoadSeq.current) {
+          setLoading(false);
+        }
       }
     })();
   }, [loadChapter]);
@@ -693,20 +700,42 @@ export function useVersefolioApp(options?: { onExpandInspector?: () => void }) {
     await loadChapter(editionId, book, 1);
   };
 
-  const navigateTo = async (book: string, ch: number, verse?: number) => {
+  const navigateTo = async (
+    book: string,
+    ch: number,
+    verse?: number,
+    explicitEditionId?: string,
+  ) => {
+    const seq = ++chapterLoadSeq.current;
+    const ed = explicitEditionId ?? editionId;
+    setEditionId(ed);
     setOsisId(book);
     setChapter(ch);
     setCenterView("scripture");
     clearSelection();
-    await loadChapter(editionId, book, ch);
+    const verses = await loadChapter(ed, book, ch);
+    if (seq !== chapterLoadSeq.current) return;
+    if (explicitEditionId && verses.length === 0) {
+      setError(
+        `The “${explicitEditionId}” translation is not available for ${book} ${ch}, or this passage is missing from the library.`,
+      );
+      setToast({
+        kind: "message",
+        text: `Could not open ${book} ${ch} in ${explicitEditionId}.`,
+        tone: "error",
+      });
+      return;
+    }
     if (verse !== undefined) {
       const key = verseKey({
-        edition_id: editionId,
+        edition_id: ed,
         osis_id: book,
         chapter: ch,
         verse,
       });
       setScrollToVerseKey(key);
+      setSelection(new Set([key]));
+      setAnchorKey(key);
     } else {
       setScrollToVerseKey(null);
     }

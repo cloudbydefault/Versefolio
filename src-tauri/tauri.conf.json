@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Versefolio",
-  "version": "0.4.0-beta.2",
+  "version": "0.5.0",
   "identifier": "com.cloudbydefault.versefolio",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "python3 scripts/bundled-databases.py --prepare && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -25,8 +25,17 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQyQkQ4OTlFODI2QkY2NjAKUldSZzltdUNub205MGdpNUprZkttZEErdjQyLzcvNS9SdkNqanFCdkJEZm5rc0R4dC9OV3J1UzYK",
+      "endpoints": [
+        "https://github.com/cloudbydefault/Versefolio/releases/download/updater-channel-beta/updater-manifest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": false,
     "targets": "all",
     "icon": [
       "icons/32x32.png",

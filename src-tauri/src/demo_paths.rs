@@ -4,7 +4,7 @@ use crate::error::{AppError, AppResult};
 use std::path::{Path, PathBuf};
 
 pub const DEMO_MARKER_FILE: &str = ".versefolio-demo-root";
-pub const DEMO_SEED_VERSION: &str = "2026.4-demo-1";
+pub const DEMO_SEED_VERSION: &str = "2026.5-demo-prayer-1";
 
 pub fn default_macos_app_data_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;

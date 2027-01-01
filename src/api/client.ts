@@ -42,6 +42,11 @@ import type {
   ReferencePlaceMapPoint,
   ReferenceHistoricalPeriod,
   TimelinePeriodCount,
+  PrayerCardFilter,
+  PrayerCardSummary,
+  PrayerCardDetail,
+  PrayerItem,
+  PrayerJournalEntry,
 } from "../types";
 
 export const api = {
@@ -460,4 +465,135 @@ export const api = {
       title: title ?? null,
       note: note ?? null,
     }),
+  prayerCardsList: (filter: PrayerCardFilter, search?: string) =>
+    invoke<PrayerCardSummary[]>("prayer_cards_list", { filter, search: search ?? null }),
+  prayerCardGet: (cardId: string) => invoke<PrayerCardDetail>("prayer_card_get", { cardId }),
+  prayerCardCreate: (payload: {
+    title: string;
+    purpose: string;
+    theme: string;
+    color: string;
+    country?: string;
+    city?: string;
+  }) => invoke<PrayerCardSummary>("prayer_card_create", { ...payload, country: payload.country ?? null, city: payload.city ?? null }),
+  prayerCardUpdate: (payload: {
+    cardId: string;
+    title: string;
+    purpose: string;
+    theme: string;
+    color: string;
+    country?: string;
+    city?: string;
+  }) =>
+    invoke<PrayerCardSummary>("prayer_card_update", {
+      cardId: payload.cardId,
+      title: payload.title,
+      purpose: payload.purpose,
+      theme: payload.theme,
+      color: payload.color,
+      country: payload.country ?? null,
+      city: payload.city ?? null,
+    }),
+  prayerCardSetArchived: (cardId: string, archived: boolean) =>
+    invoke<void>("prayer_card_set_archived", { cardId, archived }),
+  prayerCardDelete: (cardId: string) => invoke<void>("prayer_card_delete", { cardId }),
+  prayerItemCreate: (payload: {
+    cardId: string;
+    title: string;
+    body: string;
+    country?: string;
+    city?: string;
+  }) =>
+    invoke<PrayerItem>("prayer_item_create", {
+      ...payload,
+      country: payload.country ?? null,
+      city: payload.city ?? null,
+    }),
+  prayerItemUpdate: (payload: {
+    itemId: string;
+    title: string;
+    body: string;
+    country?: string;
+    city?: string;
+    requestDate?: string;
+    isAnswered?: boolean;
+  }) =>
+    invoke<PrayerItem>("prayer_item_update", {
+      itemId: payload.itemId,
+      title: payload.title,
+      body: payload.body,
+      country: payload.country ?? null,
+      city: payload.city ?? null,
+      requestDate: payload.requestDate ?? null,
+      isAnswered: payload.isAnswered ?? null,
+    }),
+  prayerItemSetAnswered: (itemId: string, answered: boolean) =>
+    invoke<PrayerItem>("prayer_item_set_answered", { itemId, answered }),
+  prayerItemDelete: (itemId: string) => invoke<void>("prayer_item_delete", { itemId }),
+  prayerJournalCreate: (payload: {
+    cardId: string;
+    entryKind: string;
+    body: string;
+    entryDate: string;
+    country?: string;
+    city?: string;
+    scriptureRefs: VerseRef[];
+  }) =>
+    invoke<PrayerJournalEntry>("prayer_journal_create", {
+      cardId: payload.cardId,
+      entryKind: payload.entryKind,
+      body: payload.body,
+      entryDate: payload.entryDate,
+      country: payload.country ?? null,
+      city: payload.city ?? null,
+      scriptureRefs: payload.scriptureRefs,
+    }),
+  prayerJournalUpdate: (payload: {
+    entryId: string;
+    entryKind: string;
+    body: string;
+    entryDate: string;
+    country?: string;
+    city?: string;
+    scriptureRefs: VerseRef[];
+  }) =>
+    invoke<PrayerJournalEntry>("prayer_journal_update", {
+      entryId: payload.entryId,
+      entryKind: payload.entryKind,
+      body: payload.body,
+      entryDate: payload.entryDate,
+      country: payload.country ?? null,
+      city: payload.city ?? null,
+      scriptureRefs: payload.scriptureRefs,
+    }),
+  prayerJournalDelete: (entryId: string) => invoke<void>("prayer_journal_delete", { entryId }),
+  prayerCardAttachScripture: (cardId: string, scriptureRefs: VerseRef[]) =>
+    invoke<PrayerJournalEntry>("prayer_card_attach_scripture", { cardId, scriptureRefs }),
+  prayerCustomThemesList: () => invoke<import("../types").PrayerCustomTheme[]>("prayer_custom_themes_list"),
+  prayerCustomThemeCreate: (name: string, defaultColor?: string) =>
+    invoke<import("../types").PrayerCustomTheme>("prayer_custom_theme_create", {
+      name,
+      defaultColor: defaultColor ?? null,
+    }),
+  prayerCustomThemeRename: (themeId: string, name: string) =>
+    invoke<import("../types").PrayerCustomTheme>("prayer_custom_theme_rename", { themeId, name }),
+  prayerCustomThemeSetColor: (themeId: string, defaultColor?: string) =>
+    invoke<import("../types").PrayerCustomTheme>("prayer_custom_theme_set_color", {
+      themeId,
+      defaultColor: defaultColor ?? null,
+    }),
+  prayerCustomThemeUsage: (themeId: string) =>
+    invoke<number>("prayer_custom_theme_usage", { themeId }),
+  prayerCustomThemeDelete: (themeId: string, reassignTo?: string, clearAssociation = false) =>
+    invoke<void>("prayer_custom_theme_delete", {
+      themeId,
+      reassignTo: reassignTo ?? null,
+      clearAssociation,
+    }),
+  scriptureParseCitations: (query: string, editionId: string) =>
+    invoke<{ refs: VerseRef[]; label: string }>("scripture_parse_citations", { query, editionId }),
+  scriptureLabelVerseRefs: (refs: VerseRef[]) =>
+    invoke<string>("scripture_label_verse_refs", { refs }),
+  updaterPrepareWorkspaceBackup: () =>
+    invoke<{ backup_path: string }>("updater_prepare_workspace_backup"),
 };

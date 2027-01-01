@@ -15,6 +15,8 @@ pub struct WorkspaceBackupManifest {
     pub space_count: u64,
     pub space_item_count: u64,
     pub note_count: u64,
+    #[serde(default)]
+    pub prayer_card_count: u64,
     pub preferences_included: bool,
 }
 
@@ -28,6 +30,15 @@ pub struct WorkspaceRestorePreview {
 
 fn count_table(conn: &Connection, sql: &str) -> u64 {
     conn.query_row(sql, [], |r| r.get(0)).unwrap_or(0)
+}
+
+fn table_exists(conn: &Connection, name: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",
+        rusqlite::params![name],
+        |_| Ok(()),
+    )
+    .is_ok()
 }
 
 pub fn merge_ui_preferences(conn: &Connection, prefs: &serde_json::Value) -> AppResult<()> {
@@ -62,6 +73,11 @@ pub fn build_manifest(conn: &Connection, app_version: Option<&str>) -> AppResult
             conn,
             "SELECT COUNT(*) FROM space_items WHERE item_kind = 'note'",
         ),
+        prayer_card_count: if table_exists(conn, "prayer_cards") {
+            count_table(conn, "SELECT COUNT(*) FROM prayer_cards")
+        } else {
+            0
+        },
         preferences_included: prefs,
     })
 }
@@ -76,11 +92,10 @@ pub fn create_workspace_backup(
     if let Some(prefs) = ui_prefs {
         merge_ui_preferences(conn, prefs)?;
     }
-    conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);")?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(AppError::Io)?;
     }
-    sqlite_file_backup(workspace_path, dest).map_err(AppError::from)?;
+    crate::db::sqlite_file_backup_verified(workspace_path, dest)?;
     let verify = Connection::open(dest)?;
     let manifest = build_manifest(&verify, app_version)?;
     let sidecar = dest.with_extension("versefolio-backup.json");
@@ -105,6 +120,7 @@ pub fn preview_workspace_restore(backup_path: &Path) -> AppResult<WorkspaceResto
             space_count: count_table(&conn, "SELECT COUNT(*) FROM spaces"),
             space_item_count: count_table(&conn, "SELECT COUNT(*) FROM space_items"),
             note_count: 0,
+            prayer_card_count: 0,
             preferences_included: false,
         })
     } else {

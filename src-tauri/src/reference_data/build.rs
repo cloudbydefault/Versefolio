@@ -178,8 +178,7 @@ pub fn build_reference(opts: &BuildReferenceOptions) -> AppResult<BuildReference
 }
 
 pub fn verify_reference_db(path: &Path) -> AppResult<()> {
-    let conn = open_connection(path)?;
-    migrate_reference(&conn)?;
+    let conn = crate::db::open_readonly_connection(path)?;
     let ver = read_reference_schema_version(&conn);
     if ver < REFERENCE_SCHEMA_VERSION {
         return Err(AppError::msg("reference schema too old"));

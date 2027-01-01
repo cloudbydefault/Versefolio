@@ -3,6 +3,7 @@ import { scriptureRefFromTheographicHref } from "./openbibleRef";
 import { parseVfUri } from "./vfUri";
 
 export type ScriptureLinkTarget = {
+  editionId?: string;
   osisId: string;
   chapter: number;
   verse: number;
@@ -26,7 +27,12 @@ function resolveScriptureHref(href: string, label: string): ScriptureLinkTarget 
   if (trimmed.startsWith("vf:")) {
     const t = parseVfUri(trimmed);
     if (t?.kind === "scripture") {
-      return { osisId: t.osisId, chapter: t.chapter, verse: t.verse };
+      return {
+        editionId: t.editionId,
+        osisId: t.osisId,
+        chapter: t.chapter,
+        verse: t.verse,
+      };
     }
     return null;
   }

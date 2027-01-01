@@ -10,6 +10,7 @@ export type CenterView =
   | "lexicon"
   | "knowledge"
   | "highlights"
+  | "prayer"
   | "explorer"
   | "person"
   | "place"
@@ -223,6 +224,66 @@ export interface WorkspaceExportPreview {
   lexical_count: number;
   highlight_count: number;
   expected_files: number;
+  prayer_card_count?: number;
+}
+
+export type PrayerCardFilter = "ongoing" | "answered" | "archived" | "all";
+
+export interface PrayerCardSummary {
+  id: string;
+  title: string;
+  purpose: string;
+  theme: string;
+  color: string;
+  country?: string | null;
+  city?: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  prayer_count: number;
+  journal_entry_count: number;
+  answered_prayer_count: number;
+}
+
+export interface PrayerItem {
+  id: string;
+  card_id: string;
+  title: string;
+  body: string;
+  is_answered: boolean;
+  answered_at?: string | null;
+  country?: string | null;
+  city?: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrayerJournalEntry {
+  id: string;
+  card_id: string;
+  entry_kind: string;
+  body: string;
+  entry_date: string;
+  country?: string | null;
+  city?: string | null;
+  created_at: string;
+  updated_at: string;
+  scripture_refs: VerseRef[];
+}
+
+export interface PrayerCardDetail {
+  summary: PrayerCardSummary;
+  prayers: PrayerItem[];
+  journal: PrayerJournalEntry[];
+}
+
+export interface PrayerCustomTheme {
+  id: string;
+  name: string;
+  default_color?: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface WorkspaceExportResult {
@@ -499,6 +560,13 @@ export interface AppInitStatus {
   is_demo_fixture: boolean;
   default_edition_id: string;
   corpus_upgrade_message?: string | null;
+  executable_path: string;
+  build_git_commit: string;
+  build_timestamp_utc: string;
+  frontend_main_sha256: string;
+  frontend_ui_marker: string;
+  workspace_schema_version: number;
+  workspace_schema_target: number;
 }
 
 export interface SearchPageResult {

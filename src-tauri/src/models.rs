@@ -175,6 +175,13 @@ pub struct AppInitStatus {
     pub is_demo_fixture: bool,
     pub default_edition_id: String,
     pub corpus_upgrade_message: Option<String>,
+    pub executable_path: String,
+    pub build_git_commit: String,
+    pub build_timestamp_utc: String,
+    pub frontend_main_sha256: String,
+    pub frontend_ui_marker: String,
+    pub workspace_schema_version: i64,
+    pub workspace_schema_target: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -387,6 +394,94 @@ pub struct WorkspaceExportPreview {
     pub lexical_count: u32,
     pub highlight_count: u32,
     pub expected_files: u32,
+    #[serde(default)]
+    pub prayer_card_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrayerCardFilter {
+    Ongoing,
+    Answered,
+    Archived,
+    All,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrayerCardSummary {
+    pub id: String,
+    pub title: String,
+    pub purpose: String,
+    pub theme: String,
+    pub color: String,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    pub status: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub prayer_count: u32,
+    pub journal_entry_count: u32,
+    pub answered_prayer_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrayerItem {
+    pub id: String,
+    pub card_id: String,
+    pub title: String,
+    pub body: String,
+    pub is_answered: bool,
+    #[serde(default)]
+    pub answered_at: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    pub sort_order: i32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrayerJournalEntry {
+    pub id: String,
+    pub card_id: String,
+    pub entry_kind: String,
+    pub body: String,
+    pub entry_date: String,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub scripture_refs: Vec<VerseRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrayerCardDetail {
+    pub summary: PrayerCardSummary,
+    pub prayers: Vec<PrayerItem>,
+    pub journal: Vec<PrayerJournalEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrayerCustomTheme {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub default_color: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScriptureCitationParseResult {
+    pub refs: Vec<VerseRef>,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

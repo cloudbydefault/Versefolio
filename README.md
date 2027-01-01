@@ -8,7 +8,7 @@ Versefolio application **source code** is licensed under the [MIT License](LICEN
 
 Versefolio is a local-first desktop app for searching Scripture, reading multiple editions, studying original languages and Strong’s lexicon data, organizing personal research in nested Spaces, and exploring biblical people, places, events, maps, and timelines — without sending your notes or queries to the cloud.
 
-**Current version:** `0.4.0-beta.2` (public beta). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
+**Current release:** [v0.5.0](https://github.com/cloudbydefault/Versefolio/releases/tag/v0.5.0). **Platform:** macOS Apple Silicon (primary); see [Supported platforms](#supported-platforms).
 
 **Description:** Offline-first Bible research workspace for macOS — advanced Scripture search, original languages, Strong’s lexicon, personal research Spaces, biblical geography (Natural Earth atlas), and Jones/Theographic timeline — without cloud accounts or runtime network access.
 
@@ -34,6 +34,8 @@ Versefolio separates **immutable Scripture and reference corpora** from your **p
 - **Export & backup** — Markdown export, workspace backup/restore (your data stays local)
 - **Bible Explorer** — People, places, events, cross-references, timeline, offline **Biblical Atlas** (Natural Earth 10m/110m, clustering, labels, regional presets)
 - **Research tabs** — Pin scripture, Space, lexicon, and explorer profiles in one workspace
+- **Prayer Journal** — Prayer cards, journal entries, custom themes, Scripture-linked notes (workspace schema v7)
+- **Automatic updates** — Signed in-app updater with pre-install workspace backup (`docs/UPDATER.md`)
 
 Optional **LSG Strong’s overlays** can be generated locally for development; they are **not** bundled for redistribution until rights are verified (`docs/LSG_STRONGS_ANNOTATIONS.md`).
 
@@ -67,9 +69,10 @@ Optional **LSG Strong’s overlays** can be generated locally for development; t
 
 ### From GitHub Releases (macOS Apple Silicon)
 
-1. Open [Releases](https://github.com/cloudbydefault/Versefolio/releases) and download **`Versefolio_0.4.0-beta.2_macos_aarch64.app.zip`** (or the current pre-release ZIP).
-2. Verify **SHA-256** using `SHA256SUMS.txt` from the same release (see `docs/RELEASE_NOTES-0.4.0-beta.2.md`).
-3. Expand the ZIP and open `Versefolio.app`. This beta is **adhoc-signed and not notarized**. Use **Open** from the context menu on first launch, or **Privacy & Security → Open Anyway** when macOS offers it — do **not** disable Gatekeeper globally or strip quarantine. If macOS says the app is **“damaged”**, verify the checksum and re-download (beta.1 had a packaging signature defect fixed in beta.2).
+1. Download **`Versefolio_0.5.0_macos_aarch64.app.zip`** and **`SHA256SUMS.txt`** from [v0.5.0](https://github.com/cloudbydefault/Versefolio/releases/tag/v0.5.0).
+2. Verify the ZIP with `shasum -a 256 Versefolio_0.5.0_macos_aarch64.app.zip` and compare against `SHA256SUMS.txt`.
+3. Expand the ZIP, move `Versefolio.app` to Applications, and try to open it. This build is **ad hoc signed and not Apple-notarized**. If macOS blocks first launch, go to **System Settings → Privacy & Security → Open Anyway** and confirm. Do not disable Gatekeeper or remove quarantine. If macOS says the app is damaged, verify the checksum and download a fresh copy.
+4. **Upgrade from beta.2:** quit Versefolio before replacing the bundle. The workspace migrates on next launch; see the [0.5.0 release notes](docs/RELEASE_NOTES-0.5.0.md).
 
 If no binary asset is attached, build from source (below). Bundled Scripture and reference databases are **not** in Git; the release pipeline builds them from documented sources.
 

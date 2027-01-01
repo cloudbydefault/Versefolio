@@ -12,11 +12,13 @@ import {
   reorderTabs,
 } from "../lib/researchTabsLogic";
 import type { useVersefolioApp } from "./useVersefolioApp";
+import { editionUnavailableMessage, scriptureTabStateFromRef } from "../lib/scriptureNavigation";
 import type {
   CenterView,
   ResearchSessionV1,
   ResearchTab,
   ResearchTabKind,
+  VerseRef,
 } from "../types";
 
 type App = ReturnType<typeof useVersefolioApp>;
@@ -237,6 +239,25 @@ export function useResearchTabs(app: App) {
 
   const openOrActivate = useCallback(
     async (kind: ResearchTabKind, partial?: Partial<ResearchTab>) => {
+      if (kind === "scripture" && partial?.scripture) {
+        const active = session.tabs.find((t) => t.id === session.activeTabId);
+        if (active?.kind === "scripture") {
+          const updated: ResearchTab = { ...active, ...partial, scripture: partial.scripture };
+          commitSession((prev) => {
+            const captured = captureActiveTab();
+            const merged = captured
+              ? prev.tabs.map((t) => (t.id === captured.id ? captured : t))
+              : prev.tabs;
+            return {
+              ...prev,
+              tabs: merged.map((t) => (t.id === updated.id ? updated : t)),
+              activeTabId: updated.id,
+            };
+          });
+          await applyTab(updated);
+          return updated.id;
+        }
+      }
       if (
         kind !== "space" &&
         kind !== "scripture" &&
@@ -262,7 +283,23 @@ export function useResearchTabs(app: App) {
       await applyTab(tab);
       return tab.id;
     },
-    [applyTab, captureActiveTab, commitSession, session.tabs, switchToTab],
+    [applyTab, captureActiveTab, commitSession, session.activeTabId, session.tabs, switchToTab],
+  );
+
+  const openScriptureRef = useCallback(
+    async (ref: VerseRef) => {
+      const editions = await api.editions();
+      const installed = editions.map((e) => e.id);
+      const unavailable = editionUnavailableMessage(ref.edition_id, installed);
+      if (unavailable) {
+        app.setToast({ kind: "message", text: unavailable, tone: "error" });
+        return;
+      }
+      const scripture = scriptureTabStateFromRef(ref);
+      await openOrActivate("scripture", { scripture });
+      await app.navigateTo(ref.osis_id, ref.chapter, ref.verse, ref.edition_id);
+    },
+    [app, openOrActivate],
   );
 
   const openEntityTab = useCallback(
@@ -510,6 +547,7 @@ export function useResearchTabs(app: App) {
     openMapTab,
     openExplorerSubview,
     navigateVfUri,
+    openScriptureRef,
     lexiconStateRef,
     knowledgeStateRef,
     highlightsStateRef,
@@ -559,11 +597,26 @@ async function navigateVfUriImpl(
     case "event":
       await tabs.openEventTab(target.entityId, "Event");
       break;
-    case "scripture":
-      app.setEditionId(target.editionId);
-      await tabs.openOrActivate("scripture");
-      await app.navigateTo(target.osisId, target.chapter, target.verse);
+    case "scripture": {
+      const editions = await apiClient.editions();
+      const unavailable = editionUnavailableMessage(
+        target.editionId,
+        editions.map((e) => e.id),
+      );
+      if (unavailable) {
+        app.setToast({ kind: "message", text: unavailable, tone: "error" });
+        break;
+      }
+      await tabs.openOrActivate("scripture", {
+        scripture: {
+          editionId: target.editionId,
+          osisId: target.osisId,
+          chapter: target.chapter,
+        },
+      });
+      await app.navigateTo(target.osisId, target.chapter, target.verse, target.editionId);
       break;
+    }
     case "highlight":
     case "doc":
       await tabs.openOrActivate("knowledge");

@@ -1,14 +1,14 @@
 use crate::bundled_resources::{
     resolve_bundled_sqlite, MIN_REFERENCE_BYTES, REFERENCE_MANIFEST_PATH,
 };
-use crate::db::open_connection;
-use crate::db::remove_sqlite_sidecars;
+use crate::corpus::activate::atomic_replace_staging;
+use crate::db::{open_bundled_connection, open_connection, remove_sqlite_sidecars};
 use crate::error::{AppError, AppResult};
 use crate::reference_data::reference_build::read_reference_fingerprint;
-use crate::reference_data::schema::migrate_reference;
+use crate::reference_data::schema::{read_reference_schema_version, REFERENCE_SCHEMA_VERSION};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{App, Manager};
+use tauri::App;
 
 pub fn development_bundled_reference_path() -> Option<PathBuf> {
     #[cfg(debug_assertions)]
@@ -38,30 +38,31 @@ pub fn prepare_reference_database(
 ) -> AppResult<()> {
     let bundled = resolve_bundled_reference_path(app)
         .ok_or_else(|| AppError::msg("Bundled reference.sqlite not found; run npm run build:reference"))?;
-    let bundled_fp = open_connection(&bundled)
-        .ok()
-        .and_then(|c| read_reference_fingerprint(&c));
+    let source = open_bundled_connection(&bundled)?;
+    if read_reference_schema_version(&source) < REFERENCE_SCHEMA_VERSION {
+        return Err(AppError::msg("Bundled reference.sqlite schema is too old"));
+    }
+    let bundled_fp = read_reference_fingerprint(&source)
+        .ok_or_else(|| AppError::msg("Bundled reference.sqlite has no content fingerprint"))?;
     if installed_path.is_file() {
         if let Ok(inst_conn) = open_connection(installed_path) {
-            let installed_fp = read_reference_fingerprint(&inst_conn);
-            if bundled_fp.is_some() && bundled_fp == installed_fp {
+            if read_reference_fingerprint(&inst_conn).as_deref() == Some(&bundled_fp)
+                && read_reference_schema_version(&inst_conn) >= REFERENCE_SCHEMA_VERSION
+            {
                 return Ok(());
-            }
-        }
-        if bundled_fp.is_none() {
-            if let (Ok(b), Ok(i)) = (fs::metadata(&bundled), fs::metadata(installed_path)) {
-                if b.len() == i.len() && b.modified().ok() == i.modified().ok() {
-                    return Ok(());
-                }
             }
         }
     }
     if let Some(parent) = installed_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::copy(&bundled, installed_path)?;
-    remove_sqlite_sidecars(installed_path);
-    let conn = open_connection(installed_path)?;
-    migrate_reference(&conn)?;
-    Ok(())
+    let staging = installed_path.with_extension("sqlite.staging");
+    match fs::remove_file(&staging) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    remove_sqlite_sidecars(&staging);
+    fs::copy(&bundled, &staging)?;
+    atomic_replace_staging(installed_path, &staging)
 }

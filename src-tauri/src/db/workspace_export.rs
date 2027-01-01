@@ -1,6 +1,9 @@
 use crate::db::workspace::list_spaces;
 use crate::db::workspace_hierarchy::{collect_descendant_ids_for_search, load_space_summary};
 use crate::db::workspace_highlights::list_highlights;
+use crate::db::workspace_prayer::{get_prayer_card, list_prayer_cards, prayer_card_count};
+use crate::db::workspace_prayer_themes::list_prayer_custom_themes;
+use crate::models::PrayerCardFilter;
 use crate::error::{AppError, AppResult};
 use crate::models::{WorkspaceExportPreview, WorkspaceExportResult};
 use rusqlite::Connection;
@@ -34,7 +37,9 @@ pub fn export_preview(
         }
     }
     let highlight_count = list_highlights(workspace, None, None, 10_000)?.len() as u32;
-    let expected = spaces.len() as u32 + note_count + passage_count + lexical_count + 2;
+    let prayer_card_count = prayer_card_count(workspace) as u32;
+    let expected =
+        spaces.len() as u32 + note_count + passage_count + lexical_count + prayer_card_count + 3;
     Ok(WorkspaceExportPreview {
         destination: destination.display().to_string(),
         space_count: spaces.len() as u32,
@@ -43,6 +48,7 @@ pub fn export_preview(
         lexical_count,
         highlight_count,
         expected_files: expected,
+        prayer_card_count,
     })
 }
 
@@ -115,6 +121,68 @@ pub fn export_workspace_markdown(
     )
     .map_err(|e| AppError::msg(e.to_string()))?;
     files_written += 1;
+
+    let prayer_dir = destination.join("prayer-journal");
+    let themes = list_prayer_custom_themes(workspace)?;
+    let cards = list_prayer_cards(workspace, PrayerCardFilter::All, None)?;
+    if !themes.is_empty() || !cards.is_empty() {
+        fs::create_dir_all(&prayer_dir).map_err(|e| AppError::msg(e.to_string()))?;
+        if !themes.is_empty() {
+            let mut theme_md = String::from("# Prayer card themes\n\n| Name | Default color |\n| --- | --- |\n");
+            for t in &themes {
+                theme_md.push_str(&format!(
+                    "| {} | {} |\n",
+                    t.name,
+                    t.default_color.as_deref().unwrap_or("—")
+                ));
+            }
+            fs::write(prayer_dir.join("_custom-themes.md"), theme_md)
+                .map_err(|e| AppError::msg(e.to_string()))?;
+            files_written += 1;
+        }
+        for summary in &cards {
+            let detail = get_prayer_card(workspace, &summary.id)?;
+            let path = prayer_dir.join(format!("{}.md", safe_segment(&detail.summary.title)));
+            let path = uniquify_path(&path, &mut used_names);
+            let mut body = format!(
+                "---\nversefolio_type: prayer_card\nid: {}\ntheme: {}\nstatus: {}\n---\n\n# {}\n\n{}\n\n",
+                detail.summary.id,
+                yaml_escape(&detail.summary.theme),
+                detail.summary.status,
+                detail.summary.title,
+                detail.summary.purpose,
+            );
+            if !detail.prayers.is_empty() {
+                body.push_str("## Prayers\n\n");
+                for p in &detail.prayers {
+                    body.push_str(&format!(
+                        "### {}{}\n\n{}\n\n",
+                        if p.is_answered { "[answered] " } else { "" },
+                        p.title,
+                        p.body
+                    ));
+                }
+            }
+            if !detail.journal.is_empty() {
+                body.push_str("## Journal\n\n");
+                for e in &detail.journal {
+                    body.push_str(&format!(
+                        "### {} ({}) — {}\n\n{}\n\n",
+                        e.entry_kind,
+                        e.entry_date,
+                        [e.country.as_deref(), e.city.as_deref()]
+                            .into_iter()
+                            .flatten()
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        e.body
+                    ));
+                }
+            }
+            fs::write(&path, body).map_err(|e| AppError::msg(e.to_string()))?;
+            files_written += 1;
+        }
+    }
 
     if files_written == 0 {
         warnings.push("No personal items were exported.".into());

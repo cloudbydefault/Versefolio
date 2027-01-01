@@ -16,37 +16,25 @@ ZIP_NAME="${APP_NAME}_${VERSION}_macos_aarch64.app.zip"
 ZIP_PATH="$RELEASE_DIR/$ZIP_NAME"
 CHECKSUMS="$RELEASE_DIR/SHA256SUMS.txt"
 
-sign_app() {
-  local app="$1"
-  local main_bin="$app/Contents/MacOS/versefolio"
-  if [[ ! -x "$main_bin" ]]; then
-    echo "Missing main executable: $main_bin" >&2
-    exit 1
-  fi
-  # Inner then outer so resource rules seal correctly (avoid --deep).
-  codesign --force --sign - --timestamp=none "$main_bin"
-  codesign --force --sign - --timestamp=none "$app"
-}
-
 verify_app() {
-  local app="$1"
-  local label="${2:-}"
-  echo "== codesign verify ${label:+$label }$app"
-  codesign --verify --deep --strict --verbose=2 "$app"
-  codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'Identifier=|Signature=|Sealed Resources' || true
+  bash "$ROOT/scripts/verify-mac-app-codesign.sh" "$@"
 }
 
 echo "== Versefolio macOS release packager ($VERSION)"
+# shellcheck source=scripts/tauri-updater-signing-env.sh
+source "$ROOT/scripts/tauri-updater-signing-env.sh"
+export CARGO_TARGET_DIR="$ROOT/src-tauri/target"
 npm run package:app:bundle
 
-APP_SRC="$ROOT/src-tauri/target/release/bundle/macos/${APP_NAME}.app"
+APP_SRC="${CARGO_TARGET_DIR}/release/bundle/macos/${APP_NAME}.app"
+bash "$ROOT/scripts/verify-packaged-frontend.sh" "$APP_SRC"
 if [[ ! -d "$APP_SRC" ]]; then
   echo "Built app not found: $APP_SRC" >&2
   exit 1
 fi
 
 echo "== Adhoc-sign finished bundle"
-sign_app "$APP_SRC"
+bash "$ROOT/scripts/sign-mac-app-adhoc.sh" "$APP_SRC"
 verify_app "$APP_SRC" "pre-zip"
 
 mkdir -p "$RELEASE_DIR"
@@ -77,14 +65,38 @@ done
 SHA="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
 echo "$SHA  $ZIP_NAME" > "$CHECKSUMS"
 
+rm -rf "$RELEASE_DIR/${APP_NAME}.app"
 cp -R "$APP_SRC" "$RELEASE_DIR/${APP_NAME}.app"
+RELEASE_BIN="$RELEASE_DIR/${APP_NAME}.app/Contents/MacOS/versefolio"
+SRC_BIN="$APP_SRC/Contents/MacOS/versefolio"
+SRC_SHA="$(shasum -a 256 "$SRC_BIN" | awk '{print $1}')"
+REL_SHA="$(shasum -a 256 "$RELEASE_BIN" | awk '{print $1}')"
+if [[ "$SRC_SHA" != "$REL_SHA" ]]; then
+  echo "Release .app copy mismatch after cp (src=$SRC_SHA release=$REL_SHA)" >&2
+  exit 1
+fi
+echo "== Release .app matches target bundle (sha256 $SRC_SHA)"
 
+UPDATER_BASE="${APP_NAME}_${VERSION}_aarch64.app.tar.gz"
+UPDATER_PATH="$RELEASE_DIR/$UPDATER_BASE"
+echo "== Updater archive from sealed .app"
+bash "$ROOT/scripts/pack-macos-updater-tar.sh" "$UPDATER_PATH" "$APP_SRC"
+bash "$ROOT/scripts/verify-updater-tar-layout.sh" "$UPDATER_PATH"
+npx tauri signer sign --app-version "$VERSION" "$UPDATER_PATH"
+echo "  Signed $UPDATER_PATH"
+UPDATER_SHA="$(shasum -a 256 "$UPDATER_PATH" | awk '{print $1}')"
+echo "$UPDATER_SHA  $UPDATER_BASE" >> "$CHECKSUMS"
+(
+  cd "$RELEASE_DIR"
+  shasum -a 256 "$UPDATER_BASE.sig"
+) >> "$CHECKSUMS"
 # Quarantined-download smoke check (signature must stay valid).
 xattr -w com.apple.quarantine "0081;00000000;Chrome;|com.apple.Safari" "$APP_ZIP" 2>/dev/null || true
 codesign --verify --deep --strict "$APP_ZIP"
 echo ""
 echo "spctl (adhoc, not notarized — expect reject; must NOT be 'damaged'):"
 spctl --assess --type execute --verbose=4 "$APP_ZIP" 2>&1 || true
+node "$ROOT/scripts/record-release-artifacts.mjs"
 
 echo ""
 echo "Release artifacts:"

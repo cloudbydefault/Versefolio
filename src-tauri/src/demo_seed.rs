@@ -12,6 +12,9 @@ use crate::db::workspace_knowledge::{
     rebuild_knowledge_index, upsert_highlight_doc, upsert_space_doc,
 };
 use crate::db::workspace_notes::{create_standalone_note, update_standalone_note};
+use crate::db::workspace_prayer::{
+    create_journal_entry, create_prayer_card, create_prayer_item, set_prayer_item_answered,
+};
 use crate::demo_paths::{assert_demo_data_dir, DEMO_SEED_VERSION};
 use crate::error::{AppError, AppResult};
 use crate::models::VerseRef;
@@ -77,6 +80,170 @@ fn verify_lexical(scripture: &Connection, strong: &str) -> AppResult<()> {
     if ok == 0 {
         return Err(AppError::msg(format!("Missing lexicon entry for {strong}")));
     }
+    Ok(())
+}
+
+fn seed_demo_prayer_journal(workspace: &Connection, scripture: &Connection) -> AppResult<()> {
+    let family_heb = verse_range("Heb", 11, 1, 1);
+    let family_ps = verse_range("Ps", 127, 1, 3);
+    verify_refs(scripture, &family_heb)?;
+    verify_refs(scripture, &family_ps)?;
+    let family = create_prayer_card(
+        workspace,
+        "Our Family",
+        "Wisdom, unity, and protection for our household",
+        "Family",
+        "#0ea5e9",
+        Some("France"),
+        Some("Lyon"),
+    )?;
+    create_prayer_item(
+        workspace,
+        &family.id,
+        "Children's faith",
+        "That they would know Christ early and walk in wisdom.",
+        None,
+        None,
+    )?;
+    create_prayer_item(
+        workspace,
+        &family.id,
+        "Marriage",
+        "Patience and mutual encouragement in busy seasons.",
+        None,
+        None,
+    )?;
+    create_journal_entry(
+        workspace,
+        &family.id,
+        "note",
+        "Visited grandparents; prayed together after dinner.",
+        "2026-03-10",
+        Some("France"),
+        Some("Lyon"),
+        &[],
+    )?;
+    create_journal_entry(
+        workspace,
+        &family.id,
+        "scripture",
+        "Meditating on household Psalm 127.",
+        "2026-03-11",
+        None,
+        None,
+        &family_ps,
+    )?;
+
+    let growth = create_prayer_card(
+        workspace,
+        "Spiritual Disciplines",
+        "Deeper Scripture memory and prayer rhythm",
+        "Spiritual growth",
+        "#8b5cf6",
+        Some("United States"),
+        Some("Chicago"),
+    )?;
+    create_prayer_item(
+        workspace,
+        &growth.id,
+        "Morning Scripture",
+        "Consistent lectio before work.",
+        None,
+        None,
+    )?;
+    create_journal_entry(
+        workspace,
+        &growth.id,
+        "event",
+        "Started a four-week Hebrews reading plan with a friend.",
+        "2026-03-01",
+        Some("United States"),
+        Some("Chicago"),
+        &[],
+    )?;
+    let growth_refs = family_heb.clone();
+    create_journal_entry(
+        workspace,
+        &growth.id,
+        "scripture",
+        "Hebrews 11:1 — definition of faith for the study.",
+        "2026-03-02",
+        None,
+        None,
+        &growth_refs,
+    )?;
+
+    let thanks = create_prayer_card(
+        workspace,
+        "Gratitude Journal",
+        "Recording God's faithfulness",
+        "Thanksgiving",
+        "#eab308",
+        Some("Kenya"),
+        Some("Nairobi"),
+    )?;
+    create_journal_entry(
+        workspace,
+        &thanks.id,
+        "thanksgiving",
+        "Thankful for provision during a difficult month and for faithful friends.",
+        "2026-02-28",
+        Some("Kenya"),
+        Some("Nairobi"),
+        &[],
+    )?;
+    create_journal_entry(
+        workspace,
+        &thanks.id,
+        "answered",
+        "Answered prayer for safe travel to Nairobi conference.",
+        "2026-03-05",
+        None,
+        None,
+        &[],
+    )?;
+
+    let health = create_prayer_card(
+        workspace,
+        "Health & Strength",
+        "Recovery and sustainable pace",
+        "Health",
+        "#22c55e",
+        Some("Canada"),
+        Some("Vancouver"),
+    )?;
+    let health_item = create_prayer_item(
+        workspace,
+        &health.id,
+        "Back recovery",
+        "Healing and wisdom for physical therapy.",
+        Some("Canada"),
+        Some("Vancouver"),
+    )?;
+    set_prayer_item_answered(workspace, &health_item.id, true)?;
+    create_journal_entry(
+        workspace,
+        &health.id,
+        "request",
+        "Sleep and rest during project crunch.",
+        "2026-03-08",
+        None,
+        None,
+        &[],
+    )?;
+    let phil46 = verse_range("Phil", 4, 6, 6);
+    verify_refs(scripture, &phil46)?;
+    create_journal_entry(
+        workspace,
+        &health.id,
+        "scripture",
+        "Peace in prayer — Philippians 4:6",
+        "2026-03-09",
+        None,
+        None,
+        &phil46,
+    )?;
+
     Ok(())
 }
 
@@ -312,6 +479,9 @@ pub fn seed_demo_workspace(
     for h in upsert_highlights(&workspace, EDITION, "Acts", 17, &[22, 23], "sage")? {
         let _ = upsert_highlight_doc(&workspace, &h.id);
     }
+
+    // Prayer Journal (fictional)
+    seed_demo_prayer_journal(&workspace, &scripture)?;
 
     // Knowledge index
     let _ = upsert_space_doc(&workspace, &root.id);

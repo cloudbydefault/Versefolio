@@ -50,7 +50,7 @@ export function StudyInspector({
             chapter: item.chapter,
           },
         });
-        await app.navigateTo(item.osis_id, item.chapter, item.verse);
+        await app.navigateTo(item.osis_id, item.chapter, item.verse, item.edition_id);
       }
     },
     [app, researchTabs],
@@ -175,8 +175,14 @@ function SelectionInspector({
             editionId={first.edition_id}
             onOpenVerse={(osisId, chapter, verse) =>
               void (async () => {
-                await researchTabs.openOrActivate("scripture");
-                await app.navigateTo(osisId, chapter, verse);
+                await researchTabs.openOrActivate("scripture", {
+                  scripture: {
+                    editionId: first.edition_id,
+                    osisId,
+                    chapter,
+                  },
+                });
+                await app.navigateTo(osisId, chapter, verse, first.edition_id);
               })()
             }
           />

@@ -6,7 +6,7 @@ use crate::db::translation_annotations::{
     copy_translation_annotations, prune_translation_annotations_against_corpus,
 };
 use crate::db::remove_sqlite_sidecars;
-use crate::db::{open_connection, open_readonly_connection, sqlite_file_backup};
+use crate::db::{open_bundled_connection, open_connection, sqlite_file_backup};
 use crate::db::scripture::{
     is_demo_fixture, migrate_scripture, needs_seed, seed_demo_corpus, validate_full_corpus,
 };
@@ -15,7 +15,7 @@ use crate::error::{AppError, AppResult};
 use rusqlite::Connection;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{App, Manager};
+use tauri::App;
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CorpusUpgradeReport {
@@ -53,9 +53,8 @@ pub fn bundled_corpus_path(app: &App) -> Option<PathBuf> {
     resolve_bundled_corpus_path(Some(app))
 }
 
-fn bundled_manifest(path: &Path) -> AppResult<CorpusManifest> {
-    let conn = open_readonly_connection(path)?;
-    migrate_scripture(&conn)?;
+pub(crate) fn bundled_manifest(path: &Path) -> AppResult<CorpusManifest> {
+    let conn = open_bundled_connection(path)?;
     validate_full_corpus(&conn)?;
     read_corpus_manifest(&conn)
 }
@@ -84,21 +83,6 @@ fn installed_upgrade_from(
     ))
 }
 
-fn should_upgrade_installed(
-    installed: &Connection,
-    bundle: &Path,
-) -> AppResult<Option<(CorpusManifest, CorpusManifest)>> {
-    let bundled_m = bundled_manifest(bundle)?;
-    if bundled_m.is_demo {
-        return Ok(None);
-    }
-    let from = match installed_upgrade_from(installed, &bundled_m) {
-        Ok(m) => m,
-        Err(_) => return Ok(None),
-    };
-    Ok(Some((from, bundled_m)))
-}
-
 pub fn prepare_scripture_database(
     app: &App,
     scripture_path: &Path,
@@ -116,6 +100,8 @@ pub fn prepare_scripture_database_at_paths(
     scripture_path: &Path,
     workspace_path: &Path,
 ) -> AppResult<CorpusUpgradeReport> {
+    // Validate the immutable source before copying it, including on first launch.
+    let bundled = bundled.map(|path| bundled_manifest(path).map(|manifest| (path, manifest))).transpose()?;
     fs::create_dir_all(
         scripture_path
             .parent()
@@ -135,11 +121,11 @@ pub fn prepare_scripture_database_at_paths(
             let installed_conn = open_connection(scripture_path)?;
             migrate_scripture(&installed_conn)?;
 
-            if let Some(bundle) = bundled {
-                if let Some((from, to)) = should_upgrade_installed(&installed_conn, bundle)? {
+            if let Some((bundle, to)) = &bundled {
+                if let Ok(from) = installed_upgrade_from(&installed_conn, to) {
                     drop(installed_conn);
                     report =
-                        upgrade_to_bundle(scripture_path, workspace_path, bundle, &from, &to)?;
+                        upgrade_to_bundle(scripture_path, workspace_path, bundle, &from, to)?;
                     return Ok(report);
                 }
             }
@@ -168,7 +154,7 @@ pub fn prepare_scripture_database_at_paths(
         }
 
         if needs_seed(&open_connection(scripture_path)?)? {
-            if let Some(bundle) = bundled {
+            if let Some((bundle, _)) = bundled {
                 fs::copy(bundle, scripture_path)?;
                 let conn = open_connection(scripture_path)?;
                 migrate_scripture(&conn)?;
@@ -185,7 +171,7 @@ pub fn prepare_scripture_database_at_paths(
         return Ok(report);
     }
 
-    if let Some(bundle) = bundled {
+    if let Some((bundle, _)) = bundled {
         fs::copy(bundle, scripture_path)?;
         let conn = open_connection(scripture_path)?;
         migrate_scripture(&conn)?;

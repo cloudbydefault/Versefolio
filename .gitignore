@@ -27,11 +27,20 @@ dist-ssr
 src-tauri/target
 
 # Local packaged builds (not distributed)
-release/
+/release/*
+!release/updater-manifest.production.json
+
+# Local updater E2E payloads (manifest README is tracked)
+fixtures/updater-test-local/*.tar.gz
+fixtures/updater-test-local/*.sig
+fixtures/updater-test-local/updater-manifest.json
+fixtures/updater-test-local/updater-manifest.json.*
+fixtures/updater-test-local/*.app/
 
 # Local databases and caches (never commit personal study data)
 *.sqlite
 *.sqlite3
+!fixtures/upgrade-beta2-v5/*.sqlite
 src-tauri/resources/reference.sqlite
 .data
 .cache
@@ -65,4 +74,6 @@ docs/_strongs_audit_data.txt
 
 # Fictional demo app data (npm run demo)
 fixtures/demo-workspace/.app-data/
+fixtures/acceptance-0.5.0/upgrade-app-data/
+fixtures/updater-test-local/app-data/
 src-tauri/src-tauri/

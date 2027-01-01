@@ -1,0 +1,9 @@
+{
+  "app_version": "0.5.0",
+  "git_commit": "fce1444ce3bb2d5fa2a4d087b89579fb36f89337",
+  "build_timestamp_utc": "2026-12-31T19:34:40.854Z",
+  "frontend_main_file": "main-QWuDzskY.js",
+  "frontend_main_sha256": "a44a1d9a71bbb5681eb2c181599a729c17bc3d2e1f8dc19ae4e979fe3b395834",
+  "frontend_app_css_sha256": "2fd371c986e6995fa81a5f1d1af32bde4d33f4a14425d6c7c19bc9aceeee77be",
+  "frontend_ui_marker": "prayer-journal-v4"
+}

@@ -18,6 +18,8 @@ import { SpaceWorkspace } from "../spaces/SpaceWorkspace";
 import { HighlightsWorkspace } from "./HighlightsWorkspace";
 import { KnowledgeWorkspace } from "./KnowledgeWorkspace";
 import { BibleExplorerWorkspace } from "../explorer/BibleExplorerWorkspace";
+import { PrayerJournalWorkspace } from "../prayer/PrayerJournalWorkspace";
+import { AddToPrayerCardDialog } from "../prayer/AddToPrayerCardDialog";
 import {
   EventProfileView,
   PersonProfileView,
@@ -63,6 +65,9 @@ export function CenterWorkspace({
     }
     return map;
   }, [app.chapterHighlights]);
+  const [prayerAttachOpen, setPrayerAttachOpen] = useState(false);
+  const openPrayerAttach =
+    app.selectedRefs.length > 0 ? () => setPrayerAttachOpen(true) : undefined;
 
   return (
     <section className="workspace" aria-label="Workspace">
@@ -74,6 +79,7 @@ export function CenterWorkspace({
           {app.centerView === "tags" && "Tags"}
           {app.centerView === "lexicon" && "Lexicon"}
           {app.centerView === "knowledge" && "My Knowledge"}
+          {app.centerView === "prayer" && "Prayer Journal"}
           {app.centerView === "highlights" && "Highlights"}
           {app.centerView === "explorer" && "Bible Explorer"}
           {app.centerView === "person" && "Person"}
@@ -153,7 +159,7 @@ export function CenterWorkspace({
         {app.loading && <div className="vf-empty">Loading workspace…</div>}
 
         {!app.loading && app.centerView === "search" && (
-          <SearchView app={app} editionLabel={editionLabel} />
+          <SearchView app={app} editionLabel={editionLabel} onAddToPrayerCard={openPrayerAttach} />
         )}
 
         {!app.loading && app.centerView === "scripture" && (
@@ -192,6 +198,7 @@ export function CenterWorkspace({
               onCrossReferences={
                 app.selectedRefs.length === 1 ? () => app.openCrossReferences() : undefined
               }
+              onAddToPrayerCard={openPrayerAttach}
             />
           </>
         )}
@@ -201,9 +208,14 @@ export function CenterWorkspace({
             initialQuery={researchTabs.lexiconStateRef.current.query}
             initialSelectedStrong={researchTabs.lexiconStateRef.current.selectedStrong}
             onSessionChange={(s) => researchTabs.registerLexiconState(s)}
-            onOpenOccurrence={(_editionId, osisId, chapter, verse) => {
-              void app.navigateTo(osisId, chapter, verse);
-              void researchTabs.openOrActivate("scripture");
+            onOpenOccurrence={(editionId, osisId, chapter, verse) => {
+              void (async () => {
+                const ed = editionId || app.editionId;
+                await researchTabs.openOrActivate("scripture", {
+                  scripture: { editionId: ed, osisId, chapter },
+                });
+                await app.navigateTo(osisId, chapter, verse, editionId || undefined);
+              })();
             }}
             onAddToSpace={(strong, lemma, language, label) =>
               void app.addLexicalToSpace(strong, lemma, language, label)
@@ -213,6 +225,10 @@ export function CenterWorkspace({
 
         {!app.loading && app.centerView === "knowledge" && (
           <KnowledgeWorkspace app={app} tabs={researchTabs} />
+        )}
+
+        {!app.loading && app.centerView === "prayer" && (
+          <PrayerJournalWorkspace tabs={researchTabs} />
         )}
 
         {!app.loading && app.centerView === "highlights" && (
@@ -276,6 +292,13 @@ export function CenterWorkspace({
           </div>
         )}
 
+        <AddToPrayerCardDialog
+          open={prayerAttachOpen}
+          scriptureRefs={app.selectedRefs}
+          onClose={() => setPrayerAttachOpen(false)}
+          onAttached={() => app.clearSelection()}
+        />
+
         {!app.loading && app.centerView === "about" && (
           <AboutPanel
             init={app.init}
@@ -311,7 +334,15 @@ function ExplorerHost({ app, tabs }: { app: App; tabs: ResearchTabsApi }) {
   );
 }
 
-function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
+function SearchView({
+  app,
+  editionLabel,
+  onAddToPrayerCard,
+}: {
+  app: App;
+  editionLabel: string;
+  onAddToPrayerCard?: () => void;
+}) {
   return (
     <>
       <div className="search-hero">
@@ -536,6 +567,7 @@ function SearchView({ app, editionLabel }: { app: App; editionLabel: string }) {
         onCrossReferences={
           app.selectedRefs.length === 1 ? () => app.openCrossReferences() : undefined
         }
+        onAddToPrayerCard={onAddToPrayerCard}
       />
     </>
   );

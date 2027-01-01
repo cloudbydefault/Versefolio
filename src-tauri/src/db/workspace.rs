@@ -8,7 +8,7 @@ use rusqlite::{params, Connection};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-pub const WORKSPACE_SCHEMA_VERSION: i64 = 5;
+pub const WORKSPACE_SCHEMA_VERSION: i64 = 7;
 
 pub(crate) const SPACE_ITEM_SELECT: &str = "SELECT id, space_id, sort_order, edition_id, note, item_kind, lexical_strong, lexical_lemma,
                 lexical_language, lexical_label, title, body_markdown, updated_at, reference_kind, reference_entity_id";
@@ -106,10 +106,10 @@ impl SpaceRow {
 }
 
 pub fn backup_workspace_db(workspace_path: &std::path::Path) -> AppResult<std::path::PathBuf> {
-    use crate::db::sqlite_file_backup;
+    use crate::db::sqlite_file_backup_verified;
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
     let backup = workspace_path.with_extension(format!("sqlite.backup-{stamp}"));
-    sqlite_file_backup(workspace_path, &backup).map_err(AppError::from)?;
+    sqlite_file_backup_verified(workspace_path, &backup)?;
     Ok(backup)
 }
 
@@ -202,7 +202,7 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
         if let Some(path) = conn.path() {
             let path = std::path::Path::new(path);
             if !path.as_os_str().is_empty() && path.exists() {
-                let _ = backup_workspace_db(path);
+                backup_workspace_db(path)?;
             }
         }
         migrate_workspace_v4(conn)?;
@@ -218,6 +218,38 @@ pub fn migrate_workspace(conn: &Connection) -> AppResult<()> {
             "UPDATE schema_meta SET value='5' WHERE key='workspace_schema_version'",
             [],
         )?;
+    }
+    let ver = read_workspace_schema_version(conn);
+    if ver < 6 {
+        if let Some(path) = conn.path() {
+            let path = std::path::Path::new(path);
+            if !path.as_os_str().is_empty() && path.exists() {
+                backup_workspace_db(path)?;
+            }
+        }
+        let tx = conn.unchecked_transaction()?;
+        crate::db::workspace_prayer::migrate_workspace_v6(&tx)?;
+        tx.execute(
+            "UPDATE schema_meta SET value='6' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+        tx.commit()?;
+    }
+    let ver = read_workspace_schema_version(conn);
+    if ver < 7 {
+        if let Some(path) = conn.path() {
+            let path = std::path::Path::new(path);
+            if !path.as_os_str().is_empty() && path.exists() {
+                backup_workspace_db(path)?;
+            }
+        }
+        let tx = conn.unchecked_transaction()?;
+        crate::db::workspace_prayer_themes::migrate_workspace_v7(&tx)?;
+        tx.execute(
+            "UPDATE schema_meta SET value='7' WHERE key='workspace_schema_version'",
+            [],
+        )?;
+        tx.commit()?;
     }
     Ok(())
 }

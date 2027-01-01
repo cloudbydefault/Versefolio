@@ -5,6 +5,7 @@ Target platform for tested release packaging: **macOS Apple Silicon (aarch64)**.
 ## Prerequisites
 
 - Node.js 20+, npm
+- Python 3 (SQLite resource preparation and audit)
 - Rust stable, Cargo
 - Xcode CLT (macOS linker)
 - Network for **one-time** source acquisition (not required at app runtime)
@@ -41,6 +42,12 @@ npm run package:app    # verify:* + tauri build (does not rebuild corpus/referen
 ```
 
 `package:app` runs `verify:corpus` and `verify:reference` but **does not** invoke `build:corpus` / `build:reference` — pre-build databases once unless sources change.
+
+The corpus/reference npm builders and Tauri’s pre-build hook checkpoint generated
+SQLite resources, persist DELETE journal mode, and run integrity checks. If you
+ran a Rust importer directly, run `python3 scripts/bundled-databases.py --prepare`
+before launching it as a bundled resource in development. Never run this step on
+an app bundle or on the user’s installed databases.
 
 ## What is not required for a clean public build
 

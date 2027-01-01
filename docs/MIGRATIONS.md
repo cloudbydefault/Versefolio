@@ -24,6 +24,16 @@
 - Research session JSON stored in `settings` (`research_session_v1`).
 - Pre-migration backup on v3 → v4; knowledge index rebuilt after restore or when empty.
 
+### workspace.sqlite — version 5
+
+- `space_items.reference_kind`, `reference_entity_id` for Bible Explorer captures.
+
+### workspace.sqlite — version 6 (0.5.0 Prayer Journal)
+
+- `prayer_cards`, `prayer_items`, `prayer_journal_entries`, `prayer_journal_scripture_refs`.
+- Transactional migration with on-disk backup when upgrading an existing workspace (WAL checkpoint before copy).
+- Startup migration already backed up sub-threshold workspaces; v6 adds a second backup inside the migration step when `conn.path()` is available.
+
 Upgrades must never drop user workspace data. Corpus may be rebuilt or re-imported without touching `workspace.sqlite`.
 
 ## Corpus replacement (0.1B+)

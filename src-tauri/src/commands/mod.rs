@@ -9,9 +9,11 @@ use crate::db::translation_annotations::{
 };
 
 pub mod annotation_ops;
+pub mod prayer_journal;
 pub mod workspace_phase_b;
 pub mod workspace_phase_c;
 pub mod reference_cmds;
+pub mod updater_cmds;
 use crate::db::scripture::{
     get_chapter, get_chapter_meta, library_diagnostics, list_books, list_editions,
     list_verse_labels, resolve_neighbor_chapter, search_page, search_text,

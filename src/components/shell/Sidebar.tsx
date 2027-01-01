@@ -9,6 +9,7 @@ import {
   Tags,
   ScrollText,
   Compass,
+  HandHeart,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { ItemContextMenu } from "../spaces/ItemContextMenu";
@@ -80,6 +81,12 @@ export function Sidebar({
             label="My Knowledge"
             current={app.centerView === "knowledge"}
             onClick={() => onNavigate("knowledge")}
+          />
+          <SidebarLink
+            icon={<HandHeart size={16} />}
+            label="Prayer Journal"
+            current={app.centerView === "prayer"}
+            onClick={() => onNavigate("prayer")}
           />
           <SidebarLink
             icon={<Compass size={16} />}

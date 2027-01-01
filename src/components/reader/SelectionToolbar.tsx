@@ -1,4 +1,4 @@
-import { Copy, FolderPlus, Highlighter, Link2, X } from "lucide-react";
+import { Copy, FolderPlus, HandHeart, Highlighter, Link2, X } from "lucide-react";
 import { useState } from "react";
 import { HIGHLIGHT_COLORS } from "../../types";
 import { Button } from "../ui";
@@ -14,6 +14,7 @@ export function SelectionToolbar({
   onHighlight,
   onRemoveHighlight,
   onCrossReferences,
+  onAddToPrayerCard,
 }: {
   count: number;
   label: string;
@@ -25,6 +26,7 @@ export function SelectionToolbar({
   onHighlight?: (color: string) => void;
   onRemoveHighlight?: () => void;
   onCrossReferences?: () => void;
+  onAddToPrayerCard?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   if (count === 0) return null;
@@ -43,6 +45,12 @@ export function SelectionToolbar({
         <FolderPlus size={14} />
         Add to Space
       </Button>
+      {onAddToPrayerCard && (
+        <Button variant="ghost" size="sm" onClick={onAddToPrayerCard}>
+          <HandHeart size={14} />
+          Add to Prayer card
+        </Button>
+      )}
       {onAddToExisting && (
         <Button variant="ghost" size="sm" onClick={onAddToExisting}>
           Add to existing passage

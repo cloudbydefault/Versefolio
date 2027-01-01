@@ -88,7 +88,7 @@ export function HighlightsWorkspace({
                         chapter: h.chapter,
                       },
                     });
-                    await app.navigateTo(h.osis_id, h.chapter, h.verse);
+                    await app.navigateTo(h.osis_id, h.chapter, h.verse, h.edition_id);
                   })();
                 }}
               >

@@ -164,20 +164,29 @@ function ReferenceProfileShell({
   extra?: React.ReactNode;
 }) {
   const navigateScripture = (
-    target: { osisId: string; chapter: number; verse: number },
+    target: { editionId?: string; osisId: string; chapter: number; verse: number },
     ev: React.MouseEvent,
   ) => {
     void (async () => {
-      if (ev.metaKey || ev.ctrlKey) {
-        await tabs.openOrActivate("scripture", {
-          scripture: {
-            editionId: app.editionId,
-            osisId: target.osisId,
-            chapter: target.chapter,
-          },
+      const editionId = target.editionId ?? app.editionId;
+      const scripture = {
+        editionId,
+        osisId: target.osisId,
+        chapter: target.chapter,
+      };
+      if (target.editionId) {
+        await tabs.openScriptureRef({
+          edition_id: editionId,
+          osis_id: target.osisId,
+          chapter: target.chapter,
+          verse: target.verse,
         });
+        return;
+      }
+      if (ev.metaKey || ev.ctrlKey) {
+        await tabs.openOrActivate("scripture", { scripture });
       } else {
-        await tabs.openOrActivate("scripture");
+        await tabs.openOrActivate("scripture", { scripture });
       }
       await app.navigateTo(target.osisId, target.chapter, target.verse);
     })();

@@ -1,0 +1,10 @@
+{
+  "version": "0.5.0",
+  "notes": "Prayer Journal, custom themes, edition-aware Scripture navigation, and automatic updates. Workspace schema v7. See docs/RELEASE_NOTES-0.5.0.md.",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://github.com/cloudbydefault/Versefolio/releases/download/v0.5.0/Versefolio_0.5.0_aarch64.app.tar.gz",
+      "signature": ""
+    }
+  }
+}

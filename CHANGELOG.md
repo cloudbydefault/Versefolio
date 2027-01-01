@@ -2,6 +2,26 @@
 
 All notable changes to the Versefolio **application** are documented here. Dataset pins and corpus rebuilds are recorded in `data/sources/*/ACQUISITION.json` and `SOURCE_MANIFEST.json`.
 
+## [0.5.0](https://github.com/cloudbydefault/Versefolio/releases/tag/v0.5.0)
+
+### Added
+- **Prayer Journal** — sidebar entry, card dashboard, per-card prayers and dated journal (requests, notes, events, Scripture, thanksgiving, answered), search and filters, archive/restore.
+- **Custom prayer themes** — reusable catalog in workspace DB (schema **v7**), manage dialog, export in backup/restore.
+- **Journal Scripture editor** — natural references, corpus validation, per-edition passages.
+- **Edition-aware navigation** — `vf:scripture` and saved `VerseRef` links honor the stored translation.
+- **Automatic updates** — Tauri 2 updater (GitHub `updater-channel-beta` manifest), background check and **Check for updates** in Library & diagnostics; verified workspace backup before install.
+- **Build provenance** — embedded git commit, frontend hash, UI marker (`prayer-journal-v4`) in diagnostics.
+
+### Changed
+- Workspace schema **v7** (prayer v6 + `prayer_custom_themes`); verified backup before v4/v6/v7 file migrations.
+- macOS release: canonical `src-tauri/target`, post-`codesign` updater `.tar.gz`, ZIP/updater binary parity checks.
+
+### Fixed
+- Bundled Scripture and reference SQLite databases are immutable at runtime. Writable copies and SQLite sidecars stay in app data, preserving the macOS signature through use and updates.
+
+### Packaging
+- Bundle ID unchanged (`com.cloudbydefault.versefolio`); adhoc-signed, **not notarized** — **Open Anyway** workflow preserved (see `docs/RELEASE_NOTES-0.5.0.md`).
+
 ## [0.4.0-beta.2] — 2025-12-27
 
 ### Fixed
